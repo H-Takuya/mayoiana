@@ -214,7 +214,7 @@
   /* ---- 店 ----
      商品は it.debt(値段)が付いた道具。手に取ると debt ごとかばんに入り、使うと S.p.due に移る。
      未払い = かばん内の debt + due。未払いのまま店の部屋を出ると泥棒になる */
-  const SHOP_RATE = .55; // 条件を満たす部屋がある階で店が開く確率
+  const SHOP_RATE = .3; // 条件を満たす部屋がある階で店が開く確率
   const stamps = S => ({ id: 'stamp', n: ri(S, 12, 30) + S.floor * 7 });
   function price(it) {
     const d = ITEMS[it.id], n = it.id === 'arrow' ? it.n : 1;
