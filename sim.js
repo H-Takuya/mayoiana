@@ -17,24 +17,28 @@ function bot(S){
   if(n){const d=E.dirTo(p,n);if(E.dist(n,p)===1&&E.pass(S,p.x,p.y,d))return{a:'move',d};
     const dx=n.x-p.x,dy=n.y-p.y;if((!dx||!dy||Math.abs(dx)===Math.abs(dy))&&(i=ix(t=>t.id==='arrow'))>=0)return{a:'use',i,d};
     const r=E.route(S,n.x,n.y);if(r>=0)return{a:'move',d:r};}
+  // 店: 装備の更新・回復・食料・正体不明の草を、手持ちの範囲で買う
+  const want=t=>{const k=K(t);if(k==='weapon'||k==='shield'){const c=E.eq(S,k);return ITEMS[t.id].v+t.plus>(c?ITEMS[c.id].v+c.plus:0);}return k==='food'||['heal','full'].includes(t.id)||k==='herb'&&!E.known(S,t);};
+  const o0=E.itemAt(S,p.x,p.y);if(o0&&o0.it.debt&&o0.it.debt<=p.gold&&want(o0.it)&&inv.length<20&&E.trading(S)){stat.buy++;return{a:'buy'};}
   // 拾う→未踏→階段
   const F=E.flow(S,p.x,p.y,c=>S.seen[c]);let b=null,bd=1e9;
-  for(const o of S.items)if(S.seen[id(o.x,o.y)]&&F[id(o.x,o.y)]>0&&(inv.length<20||o.it.id==='parcel')&&F[id(o.x,o.y)]<bd){bd=F[id(o.x,o.y)];b=o;}
+  for(const o of S.items)if(!(o.it.debt&&(o.it.debt>p.gold||!want(o.it)||!E.trading(S)&&S.shop.met))&&S.seen[id(o.x,o.y)]&&F[id(o.x,o.y)]>0&&(inv.length<20||o.it.id==='parcel')&&F[id(o.x,o.y)]<bd){bd=F[id(o.x,o.y)];b=o;}
   if(!b)for(let c=0;c<F.length;c++)if(F[c]>0&&F[c]<bd){const x=c%W,y=(c/W)|0;if(DIRS.some(([a,e])=>E.open(S,x+a,y+e)&&!S.seen[id(x+a,y+e)])){bd=F[c];b={x,y};}}
   if(!b&&S.stairs.x>=0){if(p.x===S.stairs.x&&p.y===S.stairs.y)return{a:'stairs'};b=S.stairs;}
   if(b){const r=E.route(S,b.x,b.y);if(r>=0)return{a:'move',d:r};
     // わなで塞がれていたら踏んで通る
-    const G=E.flow(S,b.x,b.y),c=G[id(p.x,p.y)];for(let d=0;d<8;d++)if(E.pass(S,p.x,p.y,d)&&G[id(p.x+DIRS[d][0],p.y+DIRS[d][1])]===c-1)return{a:'move',d};}
+    const kp=E.keeper(S),G=E.flow(S,b.x,b.y,c=>!(kp&&c===id(kp.x,kp.y)&&E.calm(S,kp))),c=G[id(p.x,p.y)];for(let d=0;d<8;d++)if(E.pass(S,p.x,p.y,d)&&G[id(p.x+DIRS[d][0],p.y+DIRS[d][1])]===c-1)return{a:'move',d};}
   return{a:'move',d:(S.turn*5+S.p.x)%8};
 }
+const stat={buy:0,shops:0,gold:0};
 const N=+process.argv[2]||60,FROM=+process.argv[3]||1,end={},causes={};let clear=0,stuck=0,turns=0,lv={};
 for(let s=FROM;s<FROM+N;s++){const S=E.create(s*7919);let n=0,fl=0;
   while(!S.over&&n++<8000){
-    if(S.floor!==fl){fl=S.floor;const F=E.flow(S,S.p.x,S.p.y);S.map.forEach((t,c)=>{if(t&&F[c]<0)throw Error('不通 seed '+s+' F'+fl)});(lv[fl]??=[]).push(S.p.lv);}
+    if(S.floor!==fl){fl=S.floor;const F=E.flow(S,S.p.x,S.p.y);S.map.forEach((t,c)=>{if(t&&F[c]<0)throw Error('不通 seed '+s+' F'+fl)});(lv[fl]??=[]).push(S.p.lv);if(S.shop)stat.shops++;}
     E.act(S,bot(S));
     const pos=new Set([id(S.p.x,S.p.y)]);for(const m of S.mons){const c=id(m.x,m.y);if(pos.has(c)||!S.map[c])throw Error('重なり seed '+s+' turn '+S.turn);pos.add(c);}
     if(S.p.inv.length>20||[S.p.hp,S.p.food,S.p.exp].some(Number.isNaN))throw Error('異常 '+s);
   }
-  turns+=S.turn;if(!S.over){stuck++;console.log('stuck',s,'F'+S.floor,'turn',S.turn,JSON.stringify(bot(S)),S.log.at(-1).t);}else if(S.over==='clear')clear++;else{end[S.floor]=(end[S.floor]||0)+1;causes[S.cause]=(causes[S.cause]||0)+1;}}
-console.log({N,clear,stuck,avgTurn:Math.round(turns/N),diedAt:end,lvAt:Object.fromEntries(Object.entries(lv).map(([k,v])=>[k,(v.reduce((a,b)=>a+b)/v.length).toFixed(1)]))});
+  stat.gold+=S.p.gold;turns+=S.turn;if(!S.over){stuck++;console.log('stuck',s,'F'+S.floor,'turn',S.turn,JSON.stringify(bot(S)),S.log.at(-1).t);}else if(S.over==='clear')clear++;else{end[S.floor]=(end[S.floor]||0)+1;causes[S.cause]=(causes[S.cause]||0)+1;}}
+console.log({N,...stat,clear,stuck,avgTurn:Math.round(turns/N),diedAt:end,lvAt:Object.fromEntries(Object.entries(lv).map(([k,v])=>[k,(v.reduce((a,b)=>a+b)/v.length).toFixed(1)]))});
 console.log(Object.entries(causes).sort((a,b)=>b[1]-a[1]).slice(0,10));

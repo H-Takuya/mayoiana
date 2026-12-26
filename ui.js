@@ -7,7 +7,9 @@
 
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
-  function load(s) { S = s; view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
+  function load(s) {
+    S = s; S.p.gold ??= 0; S.p.due ??= 0; S.shop ??= null; // 店ができる前のキャッシュも続きから遊べる
+    view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
   function save() { store.set('save', S.over ? null : S); }
   function run(o) {
     const fl = S.floor, r = E.act(S, o);
@@ -26,9 +28,14 @@
     const p = S.p; dirty = true;
     $('fl').textContent = `地下${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
-    $('st').textContent = [`攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
+    $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
-    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; bag();
+    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; bag(); shopBar();
+  }
+  function shopBar() { // 商品の上、または未払いがあるときだけ出す
+    const it = E.itemAt(S, S.p.x, S.p.y)?.it, on = !!it?.debt, due = E.unpaid(S), ok = E.trading(S);
+    $('shop').hidden = !on && !due; $('shopt').textContent = [on ? `${E.itemName(S, it)} 切手${it.debt}枚` : '', due ? `未払い ${due}枚` : ''].filter(Boolean).join(' / ');
+    $('sBuy').hidden = !on || !ok; $('sBuy').disabled = on && it.debt > S.p.gold; $('sTake').hidden = !on; $('sPay').hidden = !due || !ok; $('sPay').disabled = due > S.p.gold;
   }
   const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる' })[k];
   function bag() {
@@ -36,8 +43,8 @@
     const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
     $('list').innerHTML = inv.map((it, i) => {
       const d = ITEMS[it.id], kn = E.known(S, it);
-      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}</span>${it.eq ? '<em>装備中</em>' : ''}</button>` +
-        (i === sel ? `<div class="more"><p>${kn ? d.d : 'まだ正体がわからない。'}</p><div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', '置く']].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
+      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq ? '<em>装備中</em>' : ''}</button>` +
+        (i === sel ? `<div class="more"><p>${kn ? d.d : 'まだ正体がわからない。'}</p><div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
     }).join('');
     if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
   }
@@ -81,6 +88,8 @@
     if (!run({ a: 'move', d }) || p.conf || t.d != null && p.inv.length !== n) trip = null;
   }
   const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包を探そう。' : '階段はまだ見つけていない。' }); sync(); } };
+  const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
+  $('sBuy').onclick = () => deal('buy'); $('sTake').onclick = () => deal('take'); $('sPay').onclick = () => deal('pay');
   const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
 
   cv.onpointerdown = e => {
@@ -114,6 +123,8 @@
     const d = KEY[e.code];
     if (d != null) { e.preventDefault(); if (e.repeat && danger()) return; e.shiftKey ? !e.repeat && dash(d) : go(d); return; }
     if (e.key === '>') return stairs();
+    if (e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
+    if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
     if (e.code === 'KeyI') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
     if (e.key === '.' || e.code === 'Numpad5') { if (!(e.repeat && danger())) act('wait'); return; }
     if (e.key === ' ' && !e.repeat && !document.activeElement?.closest?.('button')) { e.preventDefault(); act('hit'); }
@@ -161,9 +172,14 @@
     g.fillStyle = '#0b2628'; g.fillRect(0, 0, vw, vh);
     const x0 = Math.max(0, Math.floor(cam.x - vw / T / 2 - 1)), x1 = Math.min(W - 1, Math.ceil(cam.x + vw / T / 2 + 1)), y0 = Math.max(0, Math.floor(cam.y - vh / T / 2 - 1)), y1 = Math.min(H - 1, Math.ceil(cam.y + vh / T / 2 + 1));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = id(x, y); if (S.seen[i]) tile(i, x, y, X(x), Y(y)); }
+    if (S.shop) { // 店の敷物
+      const r = S.rooms[S.shop.room], m = T * .14; for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (S.seen[id(x, y)]) { g.fillStyle = (x + y) % 2 ? '#a83a35' : '#96302d'; g.fillRect(X(x), Y(y), T + 1, T + 1); }
+      if (S.seen[id(r.x, r.y)]) { g.strokeStyle = '#ffd66b'; g.lineWidth = 3; g.strokeRect(X(r.x) + m, Y(r.y) + m, r.w * T - m * 2, r.h * T - m * 2); }
+    }
     if (S.stairs.x >= 0 && S.seen[id(S.stairs.x, S.stairs.y)]) stairsAt(X(S.stairs.x), Y(S.stairs.y));
     for (const t of S.traps) if (t.seen && S.seen[id(t.x, t.y)]) trapMark(t.t, X(t.x), Y(t.y));
-    for (const o of S.items) if (S.seen[id(o.x, o.y)]) drawSprite(g, ITEMS[o.it.id].k, X(o.x) + T * .2, Y(o.y) + T * .2, T * .6);
+    for (const o of S.items) if (S.seen[id(o.x, o.y)]) drawSprite(g, ITEMS[o.it.id].k, X(o.x) + T * .2, Y(o.y) + (o.it.debt ? T * .06 : T * .2), T * .6);
+    for (const o of S.items) if (o.it.debt && S.seen[id(o.x, o.y)]) label(o.it.debt, X(o.x) + T / 2, Y(o.y) + T * .83, '#ffe9a8', Math.max(13, T * .27));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = id(x, y); if (S.seen[i] && !vis[i]) { g.fillStyle = 'rgba(11,38,40,.52)'; g.fillRect(X(x), Y(y), T + 1, T + 1); } }
     // 向いている方向
     if (aim) { g.fillStyle = 'rgba(216,53,42,.5)'; for (let d = 0; d < 8; d++) if (E.pass(S, p.x, p.y, d)) { g.beginPath(); g.arc(X(p.x + DIRS[d][0]) + T / 2, Y(p.y + DIRS[d][1]) + T / 2, T * .3, 0, 7); g.fill(); } }
@@ -195,7 +211,7 @@
     for (let i = 0; i < W * H; i++) if (S.map[i] && S.seen[i]) dot(i % W, (i / W) | 0, S.map[i] === 1 ? '#5fa79f' : '#3d8682');
     for (const o of S.items) if (S.seen[id(o.x, o.y)]) dot(o.x, o.y, '#fff');
     if (S.stairs.x >= 0 && S.seen[id(S.stairs.x, S.stairs.y)]) dot(S.stairs.x, S.stairs.y, '#ffd66b', 1);
-    for (const m of S.mons) if (vis[id(m.x, m.y)]) dot(m.x, m.y, '#ff7a5c', 1);
+    for (const m of S.mons) if (vis[id(m.x, m.y)]) dot(m.x, m.y, E.calm(S, m) ? '#8fe0c0' : '#ff7a5c', 1);
     dot(S.p.x, S.p.y, '#fff', 1); g.strokeStyle = '#d8352a'; g.lineWidth = 2; g.strokeRect(ox + S.p.x * s - 2, oy + S.p.y * s - 2, s + 4, s + 4);
   }
 
