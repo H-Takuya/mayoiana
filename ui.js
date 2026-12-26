@@ -1,0 +1,248 @@
+/* 画面と入力。ゲームの規則は engine.js 側にだけ置く */
+{
+  const E = window.Engine, { W, H, DIRS, ITEMS, MONS, id } = E, $ = i => document.getElementById(i);
+  const cv = $('cv'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const store = { get(k) { try { return JSON.parse(localStorage.getItem('mayoiana.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('mayoiana.' + k) : localStorage.setItem('mayoiana.' + k, JSON.stringify(v)); } catch { } } };
+  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, aim = null, trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
+
+  /* ---- 状態の反映 ---- */
+  const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
+  function load(s) { S = s; view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
+  function save() { store.set('save', S.over ? null : S); }
+  function run(o) {
+    const fl = S.floor, r = E.act(S, o);
+    vis = E.visible(S); if (S.floor !== fl) { view.clear(); cam = { x: S.p.x, y: S.p.y }; trip = null; }
+    const t = performance.now(); let lag = 0;
+    for (const e of S.ev) {
+      if (e.t === 'fly') { fx.push({ ...e, s: t + lag, d: 60 + 28 * E.dist(e.a, e.b) }); lag += 60; }
+      else if (e.t === 'jump') view.delete(e.u);
+      else fx.push({ ...e, dir: e.d, s: t + lag, d: e.t === 'lunge' ? 130 : e.t === 'poof' ? 350 : 650 });
+    }
+    if (S.ev.some(e => e.t === 'num' && e.me || e.t === 'house' || e.t === 'jump')) trip = null;
+    sync(); save(); if (S.over) finish();
+    return r;
+  }
+  function sync() {
+    const p = S.p; dirty = true;
+    $('fl').textContent = `地下${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
+    $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
+    $('st').textContent = [`攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
+    $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
+    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; bag();
+  }
+  const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる' })[k];
+  function bag() {
+    const inv = S.p.inv; $('cnt').textContent = pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
+    const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
+    $('list').innerHTML = inv.map((it, i) => {
+      const d = ITEMS[it.id], kn = E.known(S, it);
+      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}</span>${it.eq ? '<em>装備中</em>' : ''}</button>` +
+        (i === sel ? `<div class="more"><p>${kn ? d.d : 'まだ正体がわからない。'}</p><div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', '置く']].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
+    }).join('');
+    if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
+  }
+  const openBag = v => { $('bag').classList.toggle('open', v); if (!v && pickFor >= 0) { const i = pickFor; pickFor = -1; run({ a: 'use', i, j: i }); } if (!v) { sel = -1; bag(); document.activeElement?.blur(); } };
+  $('list').onclick = e => {
+    const b = e.target.closest('button'); if (!b || !playing) return; trip = null;
+    if (b.dataset.i) {
+      const i = +b.dataset.i;
+      if (pickFor >= 0) { if (i === pickFor) return; const k = pickFor; pickFor = -1; run({ a: 'use', i: k, j: i }); openBag(false); return; }
+      sel = sel === i ? -1 : i; bag(); return;
+    }
+    const i = sel, a = b.dataset.a, k = ITEMS[S.p.inv[i].id].k;
+    if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); aim = { a, i }; $('aimt').textContent = `${E.itemName(S, S.p.inv[i])}: 方向を選ぶ`; $('aim').hidden = false; dirty = true; return; }
+    if (run({ a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
+    openBag(false);
+  };
+  const unaim = () => { aim = null; $('aim').hidden = true; dirty = true; };
+  $('aimx').onclick = unaim; $('close').onclick = () => openBag(false);
+
+  /* ---- 移動 ---- */
+  const danger = () => E.foes(S).some(m => m.sleep < 1);
+  const blocked = () => !playing || pickFor >= 0;
+  function go(d) { if (blocked()) return; trip = null; if (aim) { const o = { ...aim, d }; unaim(); run(o); return; } run({ a: 'move', d }); }
+  function travel(x, y) { if (blocked()) return; if (E.route(S, x, y) < 0) return; trip = { x, y, first: true }; }
+  function dash(d) { if (blocked()) return; if (aim) return go(d); trip = { d, first: true, room: E.roomOf(S, S.p.x, S.p.y) }; }
+  function stepTrip() {
+    const p = S.p; if (S.over || !trip) return; const t = trip;
+    if (!t.first && danger()) { trip = null; return; }
+    let d = t.d;
+    if (d == null) { d = E.route(S, t.x, t.y); if (d < 0) { trip = null; return; } }
+    else if (!t.first) {
+      const room = E.roomOf(S, p.x, p.y); if (room !== t.room || p.x === S.stairs.x && p.y === S.stairs.y) { trip = null; return; }
+      if (room < 0) { // 通路は道なりに曲がり、分かれ道で止まる
+        const back = (d + 4) % 8, ways = [0, 2, 4, 6].filter(i => i !== back && E.pass(S, p.x, p.y, i));
+        if (ways.length !== 1) { trip = null; return; } d = t.d = ways[0];
+      }
+    }
+    const x = p.x + DIRS[d][0], y = p.y + DIRS[d][1], tr = E.trapAt(S, x, y);
+    if (E.monAt(S, x, y) && !(t.first && t.d == null) || tr && tr.seen) { trip = null; return; }
+    t.first = false; const n = p.inv.length;
+    if (!run({ a: 'move', d }) || p.conf || t.d != null && p.inv.length !== n) trip = null;
+  }
+  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包を探そう。' : '階段はまだ見つけていない。' }); sync(); } };
+  const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
+
+  cv.onpointerdown = e => {
+    if (blocked()) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - vw / 2) / T + cam.x + .5), y = Math.floor((e.clientY - r.top - vh / 2) / T + cam.y + .5), dx = x - S.p.x, dy = y - S.p.y;
+    if (trip) { trip = null; return; }
+    if (!dx && !dy) { if (aim) return; if (x === S.stairs.x && y === S.stairs.y) stairs(); else act('wait'); return; }
+    if (aim) return go((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 10) % 8);
+    if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) return go(E.dirTo(S.p, { x, y }));
+    if (x >= 0 && y >= 0 && x < W && y < H && S.seen[id(x, y)]) travel(x, y);
+  };
+  // 長押しで繰り返すボタン
+  function hold(b, f) {
+    let t = 0; const stop = () => { clearTimeout(t); t = 0; };
+    b.onpointerdown = e => { e.preventDefault(); f(); const again = () => { if (danger()) return stop(); f(); t = setTimeout(again, 95); }; stop(); t = setTimeout(again, 320); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail) f(); }; b.oncontextmenu = e => e.preventDefault();
+  }
+  const names = ['上', '右上', '右', '右下', '下', '左下', '左', '左上'];
+  $('dirs').innerHTML = [7, 0, 1, 6, -1, 2, 5, 4, 3].map(d => d < 0 ? '<span></span>' : `<button data-d="${d}" aria-label="${names[d]}"><svg viewBox="0 0 20 20"><path d="M10 2l7 13H3z" fill="currentColor" transform="rotate(${d * 45} 10 10)"/></svg></button>`).join('');
+  $('dirs').querySelectorAll('button').forEach(b => hold(b, () => go(+b.dataset.d)));
+  hold($('bWait'), () => act('wait')); $('bHit').onclick = () => act('hit'); $('bSt').onclick = stairs; $('bBag').onclick = () => { trip = null; openBag(true); };
+  const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
+  addEventListener('keydown', e => {
+    if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const inBag = document.activeElement?.closest?.('#bag');
+    if (e.key === 'Escape') { trip = null; if (aim) unaim(); else openBag(false); return; }
+    if (inBag) {
+      if (e.code === 'KeyI') return openBag(false);
+      if (/^Arrow/.test(e.key)) { const a = [...$('bag').querySelectorAll('button')].filter(b => b.offsetParent), i = a.indexOf(document.activeElement); a[(i + (/Up|Left/.test(e.key) ? -1 : 1) + a.length) % a.length]?.focus(); e.preventDefault(); }
+      return;
+    }
+    const d = KEY[e.code];
+    if (d != null) { e.preventDefault(); if (e.repeat && danger()) return; e.shiftKey ? !e.repeat && dash(d) : go(d); return; }
+    if (e.key === '>') return stairs();
+    if (e.code === 'KeyI') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
+    if (e.key === '.' || e.code === 'Numpad5') { if (!(e.repeat && danger())) act('wait'); return; }
+    if (e.key === ' ' && !e.repeat && !document.activeElement?.closest?.('button')) { e.preventDefault(); act('hit'); }
+  });
+
+  /* ---- 描画 ---- */
+  function size() { const r = cv.getBoundingClientRect(), q = Math.min(2, devicePixelRatio || 1); vw = r.width; vh = r.height; cv.width = vw * q; cv.height = vh * q; g.setTransform(q, 0, 0, q, 0, 0); T = Math.round(Math.max(34, Math.min(64, vw / 11, Math.max(vh / 8, vw / 15)))); dirty = true; }
+  const hash = i => ((i * 2654435761) >>> 0) % 97;
+  function tile(i, x, y, px, py) {
+    const t = S.map[i], h = hash(i);
+    if (t) {
+      g.fillStyle = t === 1 ? (h % 5 ? '#e0c390' : '#d8b981') : '#b08e5e'; g.fillRect(px, py, T + 1, T + 1);
+      g.fillStyle = t === 1 ? '#c9a86f' : '#94744a'; g.fillRect(px, py + T - 2, T + 1, 2); g.fillRect(px + (y % 2 ? T * .5 : 0), py, 2, T);
+      if (h < 12) { g.fillStyle = 'rgba(90,60,30,.25)'; g.fillRect(px + T * .3, py + T * .4, T * .14, T * .09); g.fillRect(px + T * .55, py + T * .62, T * .09, T * .07); }
+      if (y > 0 && !S.map[i - W]) { g.fillStyle = 'rgba(50,30,20,.3)'; g.fillRect(px, py, T + 1, T * .16); }
+    } else {
+      const face = y < H - 1 && S.map[i + W];
+      g.fillStyle = '#1c5558'; g.fillRect(px, py, T + 1, T + 1);
+      if (face) {
+        g.fillStyle = '#3d8682'; g.fillRect(px, py + T * .32, T + 1, T * .68 + 1); g.fillStyle = '#5fa79f'; g.fillRect(px, py + T * .32, T + 1, 3);
+        g.fillStyle = '#2b6b69'; g.fillRect(px, py + T * .64, T + 1, 2); g.fillRect(px + T * .3, py + T * .35, 2, T * .3); g.fillRect(px + T * .72, py + T * .66, 2, T * .34);
+        if (h < 14) { g.fillStyle = '#7fb069'; g.fillRect(px + T * .1, py + T * .32, T * .5, T * .1); g.fillRect(px + T * .2, py + T * .4, T * .12, T * .14); }
+      } else if (h < 30) { g.fillStyle = '#174a4d'; g.fillRect(px + T * .2, py + T * .3, T * .4, T * .2); }
+    }
+  }
+  function stairsAt(px, py) { for (let n = 0; n < 5; n++) { g.fillStyle = ['#7d8f8c', '#637573', '#495b5a', '#304241', '#182827'][n]; g.fillRect(px + T * (.12 + n * .03), py + T * (.12 + n * .155), T * (.76 - n * .06), T * .155); } g.strokeStyle = '#17282b'; g.lineWidth = 3; g.strokeRect(px + T * .1, py + T * .1, T * .8, T * .8); }
+  function trapMark(k, px, py) {
+    const c = T / 2; g.save(); g.translate(px + c, py + c); g.lineWidth = 2.5; g.strokeStyle = '#17282b'; g.fillStyle = { pit: '#17282b', mine: '#4b5355', dart: '#a5682f', spin: '#6a4a86', gas: '#5b8f6a', warp: '#3f87a0', rust: '#c8662f' }[k];
+    g.beginPath(); g.ellipse(0, 0, T * .36, T * .3, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = `800 ${T * .34}px "M PLUS Rounded 1c",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ pit: '穴', mine: '爆', dart: '矢', spin: '回', gas: '眠', warp: '飛', rust: '錆' }[k], 0, 1); g.restore();
+  }
+  function glide(u, o, dt) { let v = view.get(u); if (!v) view.set(u, v = { x: o.x, y: o.y, f: false }); const k = calm ? 1 : 1 - Math.exp(-dt / 38); v.x += (o.x - v.x) * k; v.y += (o.y - v.y) * k; if (Math.abs(o.x - v.x) + Math.abs(o.y - v.y) < .01) { v.x = o.x; v.y = o.y; } else dirty = true; const dx = DIRS[o.dir][0]; if (dx) v.f = dx < 0; return v; }
+  function body(u, name, o, now, dt, X, Y) {
+    const v = glide(u, o, dt); let x = v.x, y = v.y;
+    for (const e of fx) if (e.t === 'lunge' && e.u === u && now > e.s) { const k = Math.sin(Math.min(1, (now - e.s) / e.d) * Math.PI) * .35; const D = DIRS[e.dir]; x += D[0] * k; y += D[1] * k; }
+    const bob = calm || o.sleep ? 0 : Math.sin(now / 260 + u) * T * .02, s = T * 1.08;
+    drawSprite(g, name, X(x) - T * .04, Y(y) - T * .18 + bob, s, v.f); return [X(x), Y(y)];
+  }
+  function frame(now) {
+    requestAnimationFrame(frame); if (!S || !vw || !playing && !dirty) return;
+    const dt = Math.min(60, now - last); if (dt < 15) return; last = now;
+    if (trip && playing && now - (frame.t || 0) > 75) { frame.t = now; stepTrip(); }
+    dirty = false; fx = fx.filter(e => now < e.s + e.d);
+    const p = S.p, me = glide(0, p, dt), ck = calm ? 1 : 1 - Math.exp(-dt / 70); cam.x += (me.x - cam.x) * ck; cam.y += (me.y - cam.y) * ck;
+    const X = x => Math.round((x - cam.x - .5) * T + vw / 2), Y = y => Math.round((y - cam.y - .5) * T + vh / 2);
+    g.fillStyle = '#0b2628'; g.fillRect(0, 0, vw, vh);
+    const x0 = Math.max(0, Math.floor(cam.x - vw / T / 2 - 1)), x1 = Math.min(W - 1, Math.ceil(cam.x + vw / T / 2 + 1)), y0 = Math.max(0, Math.floor(cam.y - vh / T / 2 - 1)), y1 = Math.min(H - 1, Math.ceil(cam.y + vh / T / 2 + 1));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = id(x, y); if (S.seen[i]) tile(i, x, y, X(x), Y(y)); }
+    if (S.stairs.x >= 0 && S.seen[id(S.stairs.x, S.stairs.y)]) stairsAt(X(S.stairs.x), Y(S.stairs.y));
+    for (const t of S.traps) if (t.seen && S.seen[id(t.x, t.y)]) trapMark(t.t, X(t.x), Y(t.y));
+    for (const o of S.items) if (S.seen[id(o.x, o.y)]) drawSprite(g, ITEMS[o.it.id].k, X(o.x) + T * .2, Y(o.y) + T * .2, T * .6);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = id(x, y); if (S.seen[i] && !vis[i]) { g.fillStyle = 'rgba(11,38,40,.52)'; g.fillRect(X(x), Y(y), T + 1, T + 1); } }
+    // 向いている方向
+    if (aim) { g.fillStyle = 'rgba(216,53,42,.5)'; for (let d = 0; d < 8; d++) if (E.pass(S, p.x, p.y, d)) { g.beginPath(); g.arc(X(p.x + DIRS[d][0]) + T / 2, Y(p.y + DIRS[d][1]) + T / 2, T * .3, 0, 7); g.fill(); } }
+    else { g.save(); g.translate(X(me.x) + T / 2, Y(me.y) + T / 2); g.rotate(p.dir * Math.PI / 4); g.fillStyle = '#d8352a'; g.beginPath(); g.moveTo(0, -T * .74); g.lineTo(T * .11, -T * .58); g.lineTo(-T * .11, -T * .58); g.fill(); g.restore(); }
+    const all = S.mons.filter(m => vis[id(m.x, m.y)]).map(m => ({ u: m.u, n: m.k, o: m })); all.push({ u: 0, n: 'hero', o: p }); all.sort((a, b) => a.o.y - b.o.y);
+    for (const m of S.mons) if (!vis[id(m.x, m.y)]) view.delete(m.u);
+    for (const a of all) {
+      const [x, y] = body(a.u, a.n, a.o, now, dt, X, Y), m = a.o;
+      if (a.u && m.hp < m.mhp) { g.fillStyle = '#17282b'; g.fillRect(x + T * .14, y + T * .96, T * .72, 6); g.fillStyle = '#d8352a'; g.fillRect(x + T * .14 + 1, y + T * .96 + 1, (T * .72 - 2) * m.hp / m.mhp, 4); }
+      const tag = m.sleep ? 'Zz' : m.conf ? '?' : a.u && m.slow ? '…' : ''; if (tag) label(tag, x + T * .85, y - T * .02, '#fff', T * .32);
+    }
+    // 灯り
+    const L = g.createRadialGradient(vw / 2, vh / 2, T * 2.5, vw / 2, vh / 2, Math.max(vw, vh) * .7); L.addColorStop(0, 'rgba(255,214,107,.10)'); L.addColorStop(.35, 'rgba(11,38,40,0)'); L.addColorStop(1, 'rgba(11,38,40,.55)'); g.fillStyle = L; g.fillRect(0, 0, vw, vh);
+    for (const e of fx) {
+      const k = (now - e.s) / e.d; if (k < 0) continue;
+      if (e.t === 'num') label(e.n, X(e.x) + T / 2, Y(e.y) + T * .1 - k * T * .5, e.me ? '#ffab98' : '#fff', T * .46);
+      if (e.t === 'lv') label('レベルアップ', X(e.x) + T / 2, Y(e.y) - T * .3 - k * T * .4, '#ffd66b', T * .36);
+      if (e.t === 'poof') { g.fillStyle = `rgba(248,237,214,${1 - k})`; for (let n = 0; n < 6; n++) { g.beginPath(); g.arc(X(e.x) + T / 2 + Math.cos(n) * k * T * .6, Y(e.y) + T / 2 + Math.sin(n * 1.05) * k * T * .6, T * .16 * (1 - k * .6), 0, 7); g.fill(); } }
+      if (e.t === 'fly') { const x = X(e.a.x + (e.b.x - e.a.x) * k) + T / 2, y = Y(e.a.y + (e.b.y - e.a.y) * k) + T / 2, n = SPRITES[e.k] ? e.k : ITEMS[e.k].k, a = Math.atan2(e.b.y - e.a.y, e.b.x - e.a.x) + (n === 'arrow' ? Math.PI / 4 : 0); g.save(); g.translate(x, y); g.rotate(a); drawSprite(g, n, -T * .3, -T * .3, T * .6); g.restore(); }
+      if (e.t === 'flash' && !calm) { g.fillStyle = `rgba(255,255,255,${.4 * (1 - k)})`; g.fillRect(0, 0, vw, vh); }
+      if (e.t === 'floor') { g.fillStyle = `rgba(11,38,40,${1 - k})`; g.fillRect(0, 0, vw, vh); }
+    }
+    mini();
+  }
+  function label(t, x, y, c, s) { g.font = `400 ${s}px "Dela Gothic One",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#17282b'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); }
+  function mini() {
+    const s = vw > 700 ? 4 : 3, ox = vw - W * s - 10, oy = 10, dot = (x, y, c, e = 0) => { g.fillStyle = c; g.fillRect(ox + x * s - e, oy + y * s - e, s + e * 2, s + e * 2); };
+    g.fillStyle = 'rgba(11,38,40,.72)'; g.fillRect(ox - 4, oy - 4, W * s + 8, H * s + 8);
+    for (let i = 0; i < W * H; i++) if (S.map[i] && S.seen[i]) dot(i % W, (i / W) | 0, S.map[i] === 1 ? '#5fa79f' : '#3d8682');
+    for (const o of S.items) if (S.seen[id(o.x, o.y)]) dot(o.x, o.y, '#fff');
+    if (S.stairs.x >= 0 && S.seen[id(S.stairs.x, S.stairs.y)]) dot(S.stairs.x, S.stairs.y, '#ffd66b', 1);
+    for (const m of S.mons) if (vis[id(m.x, m.y)]) dot(m.x, m.y, '#ff7a5c', 1);
+    dot(S.p.x, S.p.y, '#fff', 1); g.strokeStyle = '#d8352a'; g.lineWidth = 2; g.strokeRect(ox + S.p.x * s - 2, oy + S.p.y * s - 2, s + 4, s + 4);
+  }
+
+  /* ---- 表紙と結果 ---- */
+  let scene = 'start';
+  function art() {
+    const c = $('art'); if ($('over').hidden) return; const r = c.getBoundingClientRect(), q = Math.min(2, devicePixelRatio || 1), w = r.width, h = r.height; if (!w || !h) return; c.width = w * q; c.height = h * q; const a = c.getContext('2d'); a.scale(q, q);
+    const dead = scene === 'dead', win = scene === 'clear', m = w / 2, u = Math.min(h, w * .62);
+    const sky = a.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, dead ? '#12393c' : '#2f8a8a'); sky.addColorStop(1, dead ? '#1c5558' : '#bfe0c4'); a.fillStyle = sky; a.fillRect(0, 0, w, h);
+    const hill = (y, k, f, n) => { a.fillStyle = f; a.beginPath(); a.moveTo(0, h); for (let x = 0; x <= w + 8; x += 8) a.lineTo(x, h * y - Math.sin(x / w * 6 * k + n) * h * .07 - Math.sin(x / w * 13 + n) * h * .025); a.lineTo(w, h); a.fill(); };
+    hill(.42, .8, dead ? '#1a4a4d' : '#7fbfae', 1); hill(.56, 1, dead ? '#174246' : '#4c9a8e', 3);
+    a.fillStyle = dead ? '#0f3336' : '#1c5558'; a.beginPath(); a.ellipse(m, h * 1.02, Math.max(w * .42, u * .85), h * .9, 0, Math.PI, 0); a.fill();
+    a.fillStyle = dead ? '#174246' : '#3d8682'; a.beginPath(); a.ellipse(m - u * .06, h * 1.02, u * .72, h * .8, 0, Math.PI, 0); a.fill();
+    a.fillStyle = '#0b2628'; a.beginPath(); a.ellipse(m, h, u * .6, h * .7, 0, Math.PI, 0); a.fill();
+    a.fillStyle = dead ? '#7d6a4a' : '#e0c390'; a.beginPath(); a.ellipse(m, h * 1.06, Math.max(w * .6, u), h * .2, 0, Math.PI, 0); a.fill();
+    const gl = a.createRadialGradient(m, h * .7, 0, m, h * .7, u * .55); gl.addColorStop(0, 'rgba(255,214,107,.6)'); gl.addColorStop(1, 'rgba(255,214,107,0)'); a.fillStyle = gl; a.fillRect(m - u, 0, u * 2, h);
+    const D = (n, x, y, s, f) => drawSprite(a, n, m + u * x - u * s / 2, h - u * (y + s), u * s, f);
+    D('bat', -.3, .4, .2); D('owl', .34, .12, .25, 1); D('goat', -.42, .07, .28); D('jelly', .52, .01, .22, 1); D('slug', -.66, .0, .17);
+    if (dead) { D('letter', .06, .03, .16); D('weapon', -.12, .05, .2); } else { D('hero', 0, .03, .52); if (win) D('goal', .24, .02, .26); }
+  }
+  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? '回収成功' : `地下${+q.f}階`} Lv${+q.lv} ${+q.t}ターン</li>`).join('') : ''; }
+  function cover(kind) {
+    scene = kind; playing = false; trip = null; $('over').hidden = false; 
+    $('neww').textContent = kind === 'start' ? '出発する' : 'もう一度出発する'; $('how').hidden = kind !== 'start';
+    { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。最深部の地下10階に眠る「宛先不明の小包」を回収してください。'; }
+    records(); $('over').scrollTop = 0; art(); $('neww').focus({ preventScroll: true });
+  }
+  function finish() {
+    const ok = S.over === 'clear', r = store.get('rec') || []; r.push({ ok, f: S.floor, lv: S.p.lv, t: S.turn });
+    r.sort((a, b) => b.ok - a.ok || (a.ok ? a.t - b.t : b.f - a.f || b.lv - a.lv)); store.set('rec', r.slice(0, 10)); playing = false; trip = null;
+    $('ot').textContent = ok ? '小包、回収完了' : `地下${S.floor}階で力尽きた`;
+    $('op').textContent = `${S.cause}${ok ? '' : '、力尽きた'}。Lv${S.p.lv}、${S.turn}ターン、倒した敵${S.kills}体。`;
+    const mine = S; setTimeout(() => { if (S === mine) cover(ok ? 'clear' : 'dead'); }, 900);
+  }
+  function start(s) { openBagClosed(); load(s); $('over').hidden = true; playing = true; document.activeElement?.blur(); size(); save(); }
+  function openBagClosed() { $('bag').classList.remove('open'); $('aim').hidden = true; pickFor = sel = -1; }
+  let sure = 0; // 2回押しで確定
+  $('reset').onclick = e => { if (!playing) return; if (sure) { sure = 0; e.target.textContent = '最初からやり直す'; store.set('save', null); start(E.create((Math.random() * 2 ** 31) | 0)); } else { e.target.textContent = 'もう一度押すと今の冒険を捨てます'; sure = setTimeout(() => { sure = 0; e.target.textContent = '最初からやり直す'; }, 3000); } };
+  $('neww').onclick = () => start(E.create((Math.random() * 2 ** 31) | 0));
+  const ro = new ResizeObserver(() => { size(); art(); }); ro.observe($('stage')); ro.observe($('over'));
+  document.fonts?.ready.then(() => { dirty = true; });
+
+  function boot(d) {
+    // セーブ操作はない。途中のキャッシュがあれば、そのまま続きから始める
+    const s = valid(d?.S) && d.playing ? d.S : store.get('save');
+    if (valid(s)) start(s); else { load(E.create((Math.random() * 2 ** 31) | 0)); cover('start'); } requestAnimationFrame(frame);
+  }
+  const hot = window.claude?.hot; hot?.snapshot?.(() => ({ S, playing })); hot?.ready ? hot.ready(boot) : boot(hot?.data);
+  window.game = { get S() { return S; }, run, load, start }; // 開発用: コンソールから状態を見る
+}
