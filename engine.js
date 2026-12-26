@@ -39,6 +39,10 @@
     slow: { k: 'staff', name: 'のろまの杖', p: 130, w: 4, d: '敵の動きを半分の速さにする。' },
     away: { k: 'staff', name: '転送の杖', p: 170, w: 4, d: '敵をフロアのどこかへ飛ばす。' },
     zap: { k: 'staff', name: 'いなずまの杖', p: 190, w: 4, d: '敵に20ダメージ。' },
+    keep: { k: 'pot', name: '保存の壺', p: 200, w: 4, d: '入れた物を後で取り出せる。割っても中身は無事。' },
+    merge: { k: 'pot', name: '合成の壺', p: 500, w: 2, d: '武器同士、盾同士を入れると、最初の物に修正値が足されて1つになる。割って取り出す。' },
+    appraise: { k: 'pot', name: '見分けの壺', p: 160, w: 3, d: '入れた物の正体がわかる。割って取り出す。' },
+    change: { k: 'pot', name: '変化の壺', p: 250, w: 2, d: '入れた物が別の道具に変わる。割って取り出す。' },
     arrow: { k: 'arrow', name: '木の矢', p: 5, w: 14, d: '離れた敵を撃てる。' },
     bread: { k: 'food', name: 'パン', p: 40, v: 50, w: 12, d: '満腹度が50回復。' },
     bigbread: { k: 'food', name: '大きなパン', p: 80, v: 100, w: 4, d: '満腹度が100回復。' },
@@ -48,7 +52,8 @@
   const FAKE = {
     herb: ['赤い草', '青い草', '白い草', '黄色い草', '黒い草', 'まだらの草', '丸い草', 'とがった草', 'しおれた草', 'におう草', 'ちぢれた草', '光る草'],
     letter: ['赤い封蝋の手紙', '青い封蝋の手紙', '金の封蝋の手紙', '黒い封蝋の手紙', '湿った手紙', '分厚い手紙', '香る手紙', '破れた手紙', '古い手紙', '小さな手紙'],
-    staff: ['樫の杖', '竹の杖', '骨の杖', '真鍮の杖', '曲がった杖', 'ガラスの杖']
+    staff: ['樫の杖', '竹の杖', '骨の杖', '真鍮の杖', '曲がった杖', 'ガラスの杖'],
+    pot: ['素焼きの壺', '青磁の壺', '黒い壺', 'ひび入りの壺', 'しま模様の壺', 'ふたつきの壺']
   };
   // sp: 1ターンの行動回数 / f: 出現階 [最小, 最大]
   const MONS = {
@@ -98,9 +103,9 @@
     const d = ITEMS[it.id];
     if (d.k === 'money') return `${d.name} ${it.n}枚`;
     if (d.k === 'arrow') return `${d.name} ${it.n}本`;
-    if (!known(S, it)) return S.fake[it.id];
+    if (!known(S, it)) return S.fake[it.id] + (d.k === 'pot' ? `[${it.n}]` : '');
     if (d.k === 'weapon' || d.k === 'shield') return d.name + (it.plus ? (it.plus > 0 ? '+' : '') + it.plus : '');
-    if (d.k === 'staff') return `${d.name}[${it.n}]`;
+    if (d.k === 'staff' || d.k === 'pot') return `${d.name}[${it.n}]`;
     return d.name;
   }
 
@@ -141,6 +146,7 @@
     if (k === 'weapon' || k === 'shield') it.plus = rnd(S) < .45 ? ri(S, -1, 2) : 0;
     if (k === 'staff') it.n = ri(S, 4, 7);
     if (k === 'arrow') it.n = ri(S, 5, 12);
+    if (k === 'pot') { it.n = ri(S, 3, 5); it.in = []; } // n: 残り容量
     return it;
   }
   function newMon(S, x, y, kind) {
@@ -213,12 +219,13 @@
 
   /* ---- 店 ----
      商品は it.debt(値段)が付いた道具。手に取ると debt ごとかばんに入り、使うと S.p.due に移る。
+     壺に入れた商品と、物を入れた売り物の壺も due に移るので、壺の中に debt は残らない。
      未払い = かばん内の debt + due。未払いのまま店の部屋を出ると泥棒になる */
   const SHOP_RATE = .3; // 条件を満たす部屋がある階で店が開く確率
   const stamps = S => ({ id: 'stamp', n: ri(S, 12, 30) + S.floor * 7 });
   function price(it) {
     const d = ITEMS[it.id], n = it.id === 'arrow' ? it.n : 1;
-    return Math.max(1, Math.round(d.p * n * (it.plus ? Math.max(.3, 1 + it.plus * .15) : 1) * (d.k === 'staff' ? .4 + it.n * .1 : 1)));
+    return Math.max(1, Math.round(d.p * n * (it.plus ? Math.max(.3, 1 + it.plus * .15) : 1) * (d.k === 'staff' ? .4 + it.n * .1 : d.k === 'pot' ? .6 + it.n * .1 : 1)));
   }
   const sellPrice = it => Math.max(1, Math.floor(price(it) * .4));
   const unpaid = S => S.p.due + S.p.inv.reduce((a, i) => a + (i.debt || 0), 0);
@@ -267,12 +274,19 @@
     }
   }
 
+  // 仮の名前を割り当てる。道具が増える前の保存データには、足りない分だけ補う
+  function fillFake(S) {
+    for (const k in FAKE) {
+      const ids = Object.keys(ITEMS).filter(i => ITEMS[i].k === k && !S.fake[i]); if (!ids.length) continue;
+      const used = Object.values(S.fake), f = shuffle(S, FAKE[k].filter(n => !used.includes(n))); ids.forEach((i, n) => S.fake[i] = f[n]);
+    }
+  }
   function create(seed) {
     const S = {
       v: 1, seed, r: seed | 0, floor: 1, shop: null, items: [], turn: 0, uid: 1, nofood: 0, over: null, cause: '', log: [], ident: {}, fake: {}, ev: [], kills: 0,
       p: { x: 0, y: 0, dir: 4, hp: 28, mhp: 28, lv: 1, exp: 0, str: 0, food: 100, reg: 0, sleep: 0, conf: 0, haste: 0, half: 0, gold: 0, due: 0, inv: [] }
     };
-    for (const k in FAKE) { const f = shuffle(S, FAKE[k]); Object.keys(ITEMS).filter(i => ITEMS[i].k === k).forEach((i, n) => S.fake[i] = f[n]); }
+    fillFake(S);
     S.p.inv = [{ id: 'knife', plus: 0, eq: 1 }, { id: 'bagsh', plus: 0, eq: 1 }, { id: 'arrow', n: 10 }, { id: 'bread' }];
     genFloor(S);
     say(S, `地下${GOAL}階に眠る「宛先不明の小包」を回収しよう。`, 'good');
@@ -370,7 +384,7 @@
   function read(S, it, target) {
     switch (it.id) {
       case 'ident': if (target) { if (known(S, target)) say(S, `${itemName(S, target)}だ。もう知っている。`); else learn(S, target); } break;
-      case 'feast': if (target) { say(S, `${itemName(S, target)}は大きなパンになった。`, 'good'); charge(S, target); const i = S.p.inv.indexOf(target); S.p.inv[i] = { id: 'bigbread' }; } break;
+      case 'feast': if (target) { say(S, `${itemName(S, target)}は大きなパンになった。`, 'good'); charge(S, target); const i = S.p.inv.indexOf(target); S.p.inv[i] = { id: 'bigbread' }; if (target.in?.length) { say(S, '中身は足もとにこぼれた。'); spill(S, S.p.x, S.p.y, target); } } break;
       case 'edge': case 'guard': {
         const e = eq(S, it.id === 'edge' ? 'weapon' : 'shield');
         if (e) { e.plus++; say(S, `${itemName(S, e)}になった。`, 'good'); } else say(S, '装備していないので何も起きなかった。'); break;
@@ -400,10 +414,36 @@
     }
     learn(S, it);
   }
+  function spill(S, x, y, pot) { for (const t of pot.in) if (!place(S, x, y, t)) say(S, `${itemName(S, t)}は消えてしまった。`, 'bad'); pot.in = []; }
+  function put(S, pot, t) { // 壺に入れる。入れられなければ理由を出して false
+    const no = pot.n <= 0 ? 'この壺はもういっぱいだ。' : !t ? '入れる物がない。' : ITEMS[t.id].k === 'pot' ? '壺の中に壺は入れられない。' : t.eq ? '装備中の物は入れられない。先に外そう。' : '';
+    if (no) { say(S, no, 'bad'); return false; }
+    const due = S.p.due; charge(S, pot); charge(S, t);
+    S.p.inv.splice(S.p.inv.indexOf(t), 1); pot.n--; say(S, `${itemName(S, t)}を${itemName(S, pot)}に入れた。`); learn(S, pot);
+    const d = ITEMS[t.id], base = pot.id === 'merge' && (d.k === 'weapon' || d.k === 'shield') && pot.in.find(i => ITEMS[i.id].k === d.k);
+    if (base) { base.plus = Math.max(-ITEMS[base.id].v, base.plus + t.plus); say(S, `合成されて${itemName(S, base)}になった。`, 'good'); }
+    else if (pot.id === 'change') {
+      let c; do c = newItem(S, ['weapon', 'shield', 'herb', 'letter', 'staff', 'arrow', 'food']); while (c.id === t.id);
+      pot.in.push(c); say(S, `中で${itemName(S, c)}に変わった。`, 'good');
+    } else { pot.in.push(t); if (pot.id === 'appraise') learn(S, t); }
+    if (S.p.due > due) say(S, `代金の切手${S.p.due - due}枚が未払いに加わった。`, 'bad');
+    return true;
+  }
+  function takeOut(S, pot, j) { // 保存の壺から取り出す
+    const t = pot.id === 'keep' && pot.in[j]; if (!t) return false;
+    const st = t.id === 'arrow' && S.p.inv.find(i => i.id === 'arrow' && !i.debt);
+    if (!st && S.p.inv.length >= BAG) { say(S, `かばんがいっぱいで${itemName(S, t)}を取り出せない。`, 'bad'); return false; }
+    pot.in.splice(j, 1); pot.n++; if (st) st.n += t.n; else S.p.inv.push(t);
+    say(S, `${itemName(S, t)}を取り出した。`); return true;
+  }
   function takeOne(S, i) { const it = S.p.inv[i]; if (it.id === 'arrow' && it.n > 1) { const o = { id: 'arrow', n: 1 }; if (it.debt) { o.debt = Math.ceil(it.debt / it.n); it.debt -= o.debt; } it.n--; return o; } S.p.inv.splice(i, 1); return it; }
   function throwItem(S, i, d) {
     const all = S.p.inv[i], it = takeOne(S, i), k = ITEMS[it.id].k; it.eq = 0;
     const { x, y, m } = fly(S, d, 10, it.id);
+    if (k === 'pot') { // 当たっても外れても割れる
+      charge(S, it); if (m) { if (rnd(S) < .1) say(S, `${MONS[m.k].name}にかわされた。`); else hit(S, m, 4); }
+      say(S, `${itemName(S, it)}は割れた。${it.in.length ? '中身が散らばった。' : ''}`); spill(S, x, y, it); return;
+    }
     if (m && calm(S, m) && k === 'arrow') { charge(S, it); hit(S, m, 1); return; }
     if (!S.shop || roomOf(S, x, y) !== S.shop.room) charge(S, it); // 店の外へ投げた商品は買い取り扱い
     if (!m) { if (!place(S, x, y, it)) { charge(S, it); say(S, `${itemName(S, all)}は消えてしまった。`); } return; }
@@ -528,7 +568,7 @@
     const t = trapAt(S, p.x, p.y); if (t && spring(S, t) === 'moved') return 'moved';
   }
 
-  /* 行動: {a:'move',d} {a:'hit',d} {a:'wait'} {a:'use',i,d,j} {a:'throw',i,d} {a:'drop',i} {a:'stairs'} {a:'turn',d}
+  /* 行動: {a:'move',d} {a:'hit',d} {a:'wait'} {a:'use',i,d,j} {a:'out',i,j}=保存の壺の j 番目を取り出す {a:'throw',i,d} {a:'drop',i} {a:'stairs'} {a:'turn',d}
      店の中: {a:'buy'}=足もとの商品を買う {a:'take'}=未払いで手に取る {a:'pay'}=未払いを精算 {a:'sell',i}
      戻り値: true=ターン消費 / false=無効 / 'pick'=対象の道具が必要(j を付けて再実行) */
   function act(S, o) {
@@ -561,6 +601,7 @@
       case 'pay': if (!settle(S)) return false; break;
       case 'sell': {
         if (!trading(S) || it.debt || it.eq) return false;
+        if (it.in?.length) { say(S, '中身の入った壺は売れない。', 'bad'); return false; }
         const c = sellPrice(it); p.inv.splice(o.i, 1); p.gold += c; say(S, `${itemName(S, it)}を切手${c}枚で売った。`, 'good'); break;
       }
       case 'stairs': if (S.stairs.x !== p.x || S.stairs.y !== p.y) return false; descend(S); return true;
@@ -574,11 +615,16 @@
           if (ITEMS[it.id].pick && o.j == null && p.inv.length > 1) return 'pick';
           const t = o.j != null && o.j !== o.i ? p.inv[o.j] : null; p.inv.splice(o.i, 1); charge(S, it); read(S, it, t);
         }
+        else if (k === 'pot') {
+          if (o.j == null && it.n > 0 && p.inv.length > 1) return 'pick'; // まだ何も消費しない
+          if (!put(S, it, p.inv[o.j])) return false;
+        }
         else if (d == null) return false;
         else if (k === 'staff') zap(S, it, d);
         else throwItem(S, o.i, d);
         break;
       }
+      case 'out': if (!it?.in || !takeOut(S, it, o.j)) return false; break;
       case 'throw': if (d == null) return false; throwItem(S, o.i, d); break;
       case 'drop': {
         if (itemAt(S, p.x, p.y) || S.stairs.x === p.x && S.stairs.y === p.y || trapAt(S, p.x, p.y)) { say(S, 'ここには置けない。'); return false; }
@@ -635,5 +681,5 @@
     return { stuck: true };
   }
 
-  root.Engine = { explore, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  root.Engine = { fillFake, explore, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

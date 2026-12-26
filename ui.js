@@ -8,7 +8,7 @@
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
   function load(s) {
-    S = s; S.p.gold ??= 0; S.p.due ??= 0; S.shop ??= null; // 店ができる前のキャッシュも続きから遊べる
+    S = s; S.p.gold ??= 0; S.p.due ??= 0; S.shop ??= null; E.fillFake(S); // 店や壺ができる前のキャッシュも続きから遊べる
     view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
   function save() { store.set('save', S.over ? null : S); }
   function run(o) {
@@ -37,28 +37,30 @@
     $('shop').hidden = !on && !due; $('shopt').textContent = [on ? `${E.itemName(S, it)} 切手${it.debt}枚` : '', due ? `未払い ${due}枚` : ''].filter(Boolean).join(' / ');
     $('sBuy').hidden = !on || !ok; $('sBuy').disabled = on && it.debt > S.p.gold; $('sTake').hidden = !on; $('sPay').hidden = !due || !ok; $('sPay').disabled = due > S.p.gold;
   }
-  const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる' })[k];
+  const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる', pot: '入れる' })[k];
+  const potPick = () => pickFor >= 0 && ITEMS[S.p.inv[pickFor]?.id]?.k === 'pot';
   function bag() {
-    const inv = S.p.inv; $('cnt').textContent = pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
+    const inv = S.p.inv; $('cnt').textContent = potPick() ? '入れる物を選ぶ' : pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
+    $('bag').classList.toggle('pick', potPick()); $('close').textContent = potPick() ? 'やめる' : '閉じる';
     const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
     $('list').innerHTML = inv.map((it, i) => {
       const d = ITEMS[it.id], kn = E.known(S, it);
       return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq ? '<em>装備中</em>' : ''}</button>` +
-        (i === sel ? `<div class="more"><p>${kn ? d.d : 'まだ正体がわからない。'}</p><div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
+        (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
     }).join('');
     if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
   }
-  const openBag = v => { $('bag').classList.toggle('open', v); if (!v && pickFor >= 0) { const i = pickFor; pickFor = -1; run({ a: 'use', i, j: i }); } if (!v) { sel = -1; bag(); document.activeElement?.blur(); } };
+  const openBag = v => { $('bag').classList.toggle('open', v); if (!v && potPick()) pickFor = -1; if (!v && pickFor >= 0) { const i = pickFor; pickFor = -1; run({ a: 'use', i, j: i }); } if (!v) { sel = -1; bag(); document.activeElement?.blur(); } };
   $('list').onclick = e => {
     const b = e.target.closest('button'); if (!b || !playing) return; trip = null;
     if (b.dataset.i) {
       const i = +b.dataset.i;
-      if (pickFor >= 0) { if (i === pickFor) return; const k = pickFor; pickFor = -1; run({ a: 'use', i: k, j: i }); openBag(false); return; }
+      if (pickFor >= 0) { if (i === pickFor) { if (potPick()) openBag(false); return; } const k = pickFor; pickFor = -1; run({ a: 'use', i: k, j: i }); openBag(false); return; }
       sel = sel === i ? -1 : i; bag(); return;
     }
     const i = sel, a = b.dataset.a, k = ITEMS[S.p.inv[i].id].k;
     if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); aim = { a, i }; $('aimt').textContent = `${E.itemName(S, S.p.inv[i])}: 方向を選ぶ`; $('aim').hidden = false; dirty = true; return; }
-    if (run({ a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
+    if (run(b.dataset.j ? { a, i, j: +b.dataset.j } : { a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
     openBag(false);
   };
   const unaim = () => { aim = null; $('aim').hidden = true; dirty = true; };

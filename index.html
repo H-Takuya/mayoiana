@@ -50,6 +50,8 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 .un{color:#7a3b12}
 .more{padding:2px 8px 12px 46px}.more p{margin:0 0 8px;font-size:15px}
 .more div{display:flex;flex-wrap:wrap;gap:6px}.more button{background:var(--ink);color:#fff;border-radius:8px;min-height:44px;padding:0 16px}.more button:first-child{background:var(--red)}
+.more ul{margin:0 0 8px;padding:0;list-style:none}.more li{display:flex;align-items:center;gap:8px;min-height:32px;margin-bottom:4px;font-size:15px}.more li span{flex:1}
+#bag.pick #close{display:block}
 #over{position:fixed;inset:0;background:var(--rock);display:grid;grid-template-rows:minmax(150px,1fr) auto;overflow:auto;z-index:5}
 #art{width:100%;height:100%;display:block;min-height:0}
 #card{background:var(--paper);padding:22px max(16px,calc(50% - 440px)) 26px}
@@ -81,8 +83,9 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 <li>「探索」を押すと、未踏の場所と道具を自動で回り、最後は階段まで歩きます。敵が見えると止まります。</li>
 <li>方向ボタンは、敵がいなければ1回で曲がり角や部屋の入口まで走ります。1マスだけ動くときは、隣のマスをタップします。</li>
 <li>画面や右上の地図をタップすると、その場所まで歩きます。敵に向かって進むと攻撃します。</li>
-<li>草、手紙、杖は使うまで正体がわかりません。種類と名前の組み合わせは毎回変わります。</li>
+<li>草、手紙、杖、壺は使うまで正体がわかりません。種類と名前の組み合わせは毎回変わります。</li>
 <li>あやしい草は、飲まずに敵へ投げるのも手です。</li>
+<li>壺は、かばんの「入れる」で道具をしまいます。保存の壺だけは後で取り出せます。ほかの壺の中身は、投げて割ると出てきます。</li>
 <li>歩くとおなかが減り、0になるとHPが減ります。立ち止まりすぎに注意。</li>
 <li>赤い敷物の部屋は店です。拾った切手で買えて、かばんから持ち物を売れます。代金を払わずに店を出ると泥棒です。店主はとても強く、足も速いです。</li>
 <li>通路で戦えば囲まれません。</li>
