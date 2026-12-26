@@ -3,7 +3,7 @@
   const E = window.Engine, { W, H, DIRS, ITEMS, MONS, id } = E, $ = i => document.getElementById(i);
   const cv = $('cv'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const store = { get(k) { try { return JSON.parse(localStorage.getItem('mayoiana.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('mayoiana.' + k) : localStorage.setItem('mayoiana.' + k, JSON.stringify(v)); } catch { } } };
-  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, aim = null, trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
+  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
 
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
@@ -20,6 +20,9 @@
       else if (e.t === 'jump') view.delete(e.u);
       else fx.push({ ...e, dir: e.d, s: t + lag, d: e.t === 'lunge' ? 130 : e.t === 'poof' ? 350 : 650 });
     }
+    // 出来事と効果音の対応。同じ音は1回だけ、起きた順に少しずらす
+    const SE = { poof: 'kill', lv: 'lv', fly: 'fly', flash: 'flash', got: 'got', floor: 'floor', house: 'warn', trap: 'warn', pay: 'pay', smash: 'kill' };
+    [...new Set([...S.ev.map(e => e.t === 'num' ? e.me ? 'hurt' : 'hit' : SE[e.t]), S.over])].filter(Boolean).forEach((n, i) => Sound.play(n, i * .07));
     if (S.ev.some(e => e.t === 'num' && e.me || e.t === 'house' || e.t === 'jump')) trip = null;
     sync(); save(); if (S.over) finish();
     return r;
@@ -59,12 +62,22 @@
       sel = sel === i ? -1 : i; bag(); return;
     }
     const i = sel, a = b.dataset.a, k = ITEMS[S.p.inv[i].id].k;
-    if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); aim = { a, i }; $('aimt').textContent = `${E.itemName(S, S.p.inv[i])}: 方向を選ぶ`; $('aim').hidden = false; dirty = true; return; }
+    if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); fire(a, i); return; }
     if (run(b.dataset.j ? { a, i, j: +b.dataset.j } : { a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
     openBag(false);
   };
+  // 当たる敵が1体だけならすぐ使い、それ以外は方向を選ぶ。射程は engine.js の zap と throwItem に合わせる
+  function fire(a, i) {
+    marks = S.p.conf ? [] : E.targets(S, a === 'use' && ITEMS[S.p.inv[i].id].k === 'staff' ? 12 : 10);
+    if (marks.length === 1) { run({ a, i, d: marks[0].d }); return; }
+    aim = { a, i }; $('aimt').textContent = `${E.itemName(S, S.p.inv[i])}: 方向を選ぶ`; $('aim').hidden = false; dirty = true;
+  }
   const unaim = () => { aim = null; $('aim').hidden = true; dirty = true; };
   $('aimx').onclick = unaim; $('close').onclick = () => openBag(false);
+
+  function mute(v) { Sound.muted = v; store.set('mute', v); $('snd').textContent = v ? '音なし' : '音あり'; $('snd').setAttribute('aria-pressed', !v); }
+  const flipMute = () => { mute(!Sound.muted); Sound.play('got'); };
+  mute(!!store.get('mute')); $('snd').onclick = e => { flipMute(); if (e.detail) e.currentTarget.blur(); };
 
   /* ---- 移動 ---- */
   const danger = () => E.foes(S).some(m => m.sleep < 1);
@@ -79,9 +92,22 @@
     if (aim || S.p.conf || danger() || E.monAt(S, x, y) || E.trapAt(S, x, y)?.seen) go(d); else dash(d);
   }
   function explore() {
-    if (blocked()) return; if (trip) { trip = null; return; } unaim();
+    if (blocked()) return; if (trip && !trip.rest) { trip = null; return; } trip = null; unaim();
     if (danger()) return tell('敵がいる間は、自動では歩けない。');
     trip = { auto: true, first: true, saw: new Set(E.foes(S).map(m => m.u)) };
+  }
+  // HPが満タンになるまで足踏みを続ける。長押しで繰り返してよいときだけ偽を返す
+  const canRest = () => S.p.hp < S.p.mhp && !S.p.conf && !danger();
+  function rest() {
+    if (blocked()) return true; if (trip?.rest) { trip = null; return true; } trip = null; unaim();
+    if (danger()) { tell('敵がいる間は休めない。'); return true; }
+    if (!canRest()) { act('wait'); return false; }
+    if (!S.p.food) { tell('空腹でHPが回復しない。休む前に何か食べよう。'); return true; }
+    trip = { rest: true, first: true, saw: new Set(E.foes(S).map(m => m.u)) }; return true;
+  }
+  function restStep(t) {
+    const p = S.p, food = p.food; t.first = false;
+    if (!run({ a: 'wait' }) || !canRest() || p.food !== food && (p.food === 20 || !p.food) || E.foes(S).some(m => !t.saw.has(m.u))) trip = null;
   }
   function autoStep(t) {
     const p = S.p, r = E.explore(S);
@@ -93,7 +119,7 @@
   function stepTrip() {
     const p = S.p; if (S.over || !trip) return; const t = trip;
     if (!t.first && danger()) { trip = null; return; }
-    if (t.auto) return autoStep(t);
+    if (t.auto) return autoStep(t); if (t.rest) return restStep(t);
     let d = t.d;
     if (d == null) { d = E.route(S, t.x, t.y); if (d < 0) { trip = null; return; } }
     else if (!t.first) {
@@ -113,6 +139,10 @@
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
   $('sBuy').onclick = () => deal('buy'); $('sTake').onclick = () => deal('take'); $('sPay').onclick = () => deal('pay');
   const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
+  function shoot() {
+    if (blocked()) return; trip = null; unaim(); const i = S.p.inv.findIndex(t => t.id === 'arrow' && !t.debt);
+    if (i < 0) return tell(S.p.inv.some(t => t.id === 'arrow') ? '未払いの矢しかない。撃つならかばんから選ぼう。' : '木の矢を持っていない。'); fire('use', i);
+  }
 
   cv.onpointerdown = e => {
     if (blocked()) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - vw / 2) / T + cam.x + .5), y = Math.floor((e.clientY - r.top - vh / 2) / T + cam.y + .5), dx = x - S.p.x, dy = y - S.p.y;
@@ -127,19 +157,26 @@
     if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) return go(E.dirTo(S.p, { x, y }));
     if (x >= 0 && y >= 0 && x < W && y < H && S.seen[id(x, y)]) travel(x, y);
   };
-  // 長押しで繰り返すボタン
+  // 長押しで繰り返すボタン。f が真を返したら繰り返さない
   function hold(b, f) {
     let t = 0; const stop = () => { clearTimeout(t); t = 0; };
-    b.onpointerdown = e => { e.preventDefault(); f(); const again = () => { if (danger()) return stop(); if (!trip) f(); t = setTimeout(again, 95); }; stop(); t = setTimeout(again, 320); };
+    b.onpointerdown = e => { e.preventDefault(); stop(); if (f()) return; const again = () => { if (danger()) return stop(); if (!trip && f()) return stop(); t = setTimeout(again, 95); }; t = setTimeout(again, 320); };
     b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail) f(); }; b.oncontextmenu = e => e.preventDefault();
   }
   const names = ['上', '右上', '右', '右下', '下', '左下', '左', '左上'];
   $('dirs').innerHTML = [7, 0, 1, 6, -1, 2, 5, 4, 3].map(d => d < 0 ? '<span></span>' : `<button data-d="${d}" aria-label="${names[d]}"><svg viewBox="0 0 20 20"><path d="M10 2l7 13H3z" fill="currentColor" transform="rotate(${d * 45} 10 10)"/></svg></button>`).join('');
   $('dirs').querySelectorAll('button').forEach(b => hold(b, () => pad(+b.dataset.d)));
-  hold($('bWait'), () => act('wait')); $('bHit').onclick = () => act('hit'); $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
+  hold($('bWait'), () => danger() ? act('wait') : rest());
+  { // 攻撃ボタン: 短押しで攻撃、長押しで矢を1本撃つ
+    const b = $('bHit'); let t = 0, shot = false; const stop = () => clearTimeout(t);
+    b.onpointerdown = () => { stop(); shot = false; t = setTimeout(() => { shot = true; shoot(); }, 400); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail || !shot) act('hit'); }; b.oncontextmenu = e => e.preventDefault();
+  }
+  $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
   const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyM') { if (!e.repeat) flipMute(); return; }
     const inBag = document.activeElement?.closest?.('#bag');
     if (e.key === 'Escape') { trip = null; if (aim) unaim(); else openBag(false); return; }
     if (inBag) {
@@ -151,6 +188,8 @@
     if (d != null) { e.preventDefault(); if (e.repeat && danger()) return; e.shiftKey ? !e.repeat && dash(d) : go(d); return; }
     if (e.key === '>') return stairs();
     if (e.code === 'KeyO') { if (!e.repeat) explore(); return; }
+    if (e.code === 'KeyR') { if (!e.repeat) rest(); return; }
+    if (e.code === 'KeyF') { if (!e.repeat) shoot(); return; }
     if (e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
     if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
     if (e.code === 'KeyI') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
@@ -194,6 +233,7 @@
     requestAnimationFrame(frame); if (!S || !vw || !playing && !dirty) return;
     const dt = Math.min(60, now - last); if (dt < 15) return; last = now;
     if (trip && playing && now - (frame.t || 0) > 45) { frame.t = now; stepTrip(); }
+    const wt = trip?.rest ? '止める' : canRest() ? '休む' : '足踏み'; if ($('bWait').textContent !== wt) $('bWait').textContent = wt;
     dirty = false; fx = fx.filter(e => now < e.s + e.d);
     const p = S.p, me = glide(0, p, dt), ck = calm ? 1 : 1 - Math.exp(-dt / 70); cam.x += (me.x - cam.x) * ck; cam.y += (me.y - cam.y) * ck;
     const X = x => Math.round((x - cam.x - .5) * T + vw / 2), Y = y => Math.round((y - cam.y - .5) * T + vh / 2);
@@ -219,6 +259,7 @@
       if (a.u && m.hp < m.mhp) { g.fillStyle = '#17282b'; g.fillRect(x + T * .14, y + T * .96, T * .72, 6); g.fillStyle = '#d8352a'; g.fillRect(x + T * .14 + 1, y + T * .96 + 1, (T * .72 - 2) * m.hp / m.mhp, 4); }
       const tag = m.sleep ? 'Zz' : m.conf ? '?' : a.u && m.slow ? '…' : ''; if (tag) label(tag, x + T * .85, y - T * .02, '#fff', T * .32);
     }
+    if (aim) for (const { m } of marks) { g.strokeStyle = '#17282b'; g.lineWidth = 7; g.beginPath(); g.arc(X(m.x) + T / 2, Y(m.y) + T / 2, T * .56, 0, 7); g.stroke(); g.strokeStyle = '#ffd66b'; g.lineWidth = 4; g.stroke(); } // 当たる敵
     // 灯り
     const L = g.createRadialGradient(vw / 2, vh / 2, T * 2.5, vw / 2, vh / 2, Math.max(vw, vh) * .7); L.addColorStop(0, 'rgba(255,214,107,.10)'); L.addColorStop(.35, 'rgba(11,38,40,0)'); L.addColorStop(1, 'rgba(11,38,40,.55)'); g.fillStyle = L; g.fillRect(0, 0, vw, vh);
     for (const e of fx) {

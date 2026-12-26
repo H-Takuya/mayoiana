@@ -201,7 +201,7 @@
     const home = roomOf(S, S.p.x, S.p.y), far = (x, y) => roomOf(S, x, y) !== home;
     const st = freeTile(S, far);
     if (S.floor < GOAL) S.stairs = st; else S.items.push({ ...st, it: { id: 'parcel' } });
-    for (let n = ri(S, 5, 8); n--;) { const t = freeTile(S); if (t) S.items.push({ ...t, it: newItem(S) }); }
+    for (let n = ri(S, 5, 8), it; n > 0;) { const t = freeTile(S); it = newItem(S); if (t) S.items.push({ ...t, it }); if (ITEMS[it.id].k !== 'pot') n--; } // 壺は個数に数えない(ほかの道具を減らさない)
     for (let n = ri(S, 2, 4); n--;) { const t = freeTile(S); if (t) S.items.push({ ...t, it: stamps(S) }); }
     // 食料の救済: 3階続けて出なければ必ず置く
     S.nofood = S.items.some(o => ITEMS[o.it.id].k === 'food') ? 0 : S.nofood + 1;
@@ -262,7 +262,7 @@
     if (S.p.gold < n) { say(S, `切手が${n - S.p.gold}枚足りない。商品を置いて返すか、持ち物を売ろう。`, 'bad'); return false; }
     S.p.gold -= n; S.p.due = 0; const inv = S.p.inv; for (const i of inv) delete i.debt;
     const a = inv.filter(i => i.id === 'arrow'); a.slice(1).forEach(i => { a[0].n += i.n; inv.splice(inv.indexOf(i), 1); });
-    say(S, `切手${n}枚を支払った。「まいどあり!」`, 'good'); return true;
+    say(S, `切手${n}枚を支払った。「まいどあり!」`, 'good'); S.ev.push({ t: 'pay' }); return true;
   }
   function keeperAct(S, m) { // 未払いがあれば出口をふさぎ、なければ脇へよける
     const t = unpaid(S) > 0 ? S.shop.post : S.shop.side; if (m.x === t.x && m.y === t.y) return;
@@ -348,6 +348,16 @@
     }
     S.ev.push({ t: 'fly', a, b: { x, y }, k: kind });
     return { x, y, m };
+  }
+  // fly で当てられる、見えている敵の一覧 [{d,m}]。状態は変えない
+  function targets(S, range) {
+    const v = visible(S), a = [];
+    for (let d = 0; d < 8; d++) {
+      let { x, y } = S.p, m = null;
+      for (let n = 0; n < range && !m && pass(S, x, y, d); n++) { x += DIRS[d][0]; y += DIRS[d][1]; m = monAt(S, x, y); }
+      if (m && v[id(x, y)] && !calm(S, m)) a.push({ d, m });
+    }
+    return a;
   }
 
   /* ---- 道具 ---- */
@@ -442,6 +452,7 @@
     const { x, y, m } = fly(S, d, 10, it.id);
     if (k === 'pot') { // 当たっても外れても割れる
       charge(S, it); if (m) { if (rnd(S) < .1) say(S, `${MONS[m.k].name}にかわされた。`); else hit(S, m, 4); }
+      S.ev.push({ t: 'smash' });
       say(S, `${itemName(S, it)}は割れた。${it.in.length ? '中身が散らばった。' : ''}`); spill(S, x, y, it); return;
     }
     if (m && calm(S, m) && k === 'arrow') { charge(S, it); hit(S, m, 1); return; }
@@ -469,7 +480,7 @@
   function descend(S) { S.floor++; S.p.half = 0; genFloor(S); say(S, `地下${S.floor}階に下りた。`); S.ev.push({ t: 'floor' }); }
   function rustShield(S, why) { const s = eq(S, 'shield'); if (s && ITEMS[s.id].v + s.plus > 0) { s.plus--; say(S, `${why}盾がさびて${itemName(S, s)}になった。`, 'bad'); } else say(S, `${why}しかし盾は無事だった。`); }
   function spring(S, t) {
-    t.seen = 1; const p = S.p; say(S, `${TRAPS[t.t]}を踏んだ!`, 'bad');
+    t.seen = 1; const p = S.p; say(S, `${TRAPS[t.t]}を踏んだ!`, 'bad'); S.ev.push({ t: 'trap' });
     if (rnd(S) < .15) { say(S, 'しかしわなは動かなかった。'); return; }
     switch (t.t) {
       case 'pit': descend(S); S.p.hp > 0 && harm(S, 4, '落とし穴に落ちて'); return 'moved';
@@ -595,7 +606,7 @@
         const g = itemAt(S, p.x, p.y); if (!g || !g.it.debt || !trading(S)) return false;
         const c = g.it.debt; if (p.gold < c) { say(S, `切手が${c - p.gold}枚足りない。`, 'bad'); return false; }
         delete g.it.debt; if (!pickUp(S)) { g.it.debt = c; return false; }
-        p.gold -= c; say(S, `切手${c}枚を支払った。「まいどあり!」`, 'good'); break;
+        p.gold -= c; say(S, `切手${c}枚を支払った。「まいどあり!」`, 'good'); S.ev.push({ t: 'pay' }); break;
       }
       case 'take': { const g = itemAt(S, p.x, p.y); if (!g || !g.it.debt || !pickUp(S, true)) return false; break; }
       case 'pay': if (!settle(S)) return false; break;
@@ -681,5 +692,5 @@
     return { stuck: true };
   }
 
-  root.Engine = { fillFake, explore, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  root.Engine = { fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

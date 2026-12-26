@@ -18,6 +18,19 @@ const T={
   歩く経路は店主をよける(){const S=shop(),k=E.keeper(S),{door,post}=S.shop;S.seen.fill(1);for(const o of goods(S)){stand(S,o);for(let n=0;n<40&&(S.p.x!==door.x||S.p.y!==door.y);n++){const d=E.route(S,door.x,door.y);A(d>=0);S.p.x+=DIRS[d][0];S.p.y+=DIRS[d][1];A(S.p.x!==k.x||S.p.y!==k.y);}A.deepEqual([S.p.x,S.p.y],[door.x,door.y]);}},
   階を下りると精算は消える(){const S=shop(),o=goods(S)[0];stand(S,o);E.act(S,{a:'take'});S.p.x=S.stairs.x;S.p.y=S.stairs.y;E.act(S,{a:'stairs'});A.equal(E.unpaid(S),0);}
 };
+// 自動照準。何もない広間で確かめる
+function hall(...ms){const S=E.create(1);S.map.fill(0);S.rooms=[{x:1,y:1,w:20,h:20}];for(let y=1;y<21;y++)for(let x=1;x<21;x++)S.map[id(x,y)]=1;S.items=[];S.traps=[];S.stairs={x:-1,y:-1};S.shop=null;S.p.x=S.p.y=5;
+  S.mons=ms.map(([x,y,k='golem',sleep=0],u)=>({u:u+1,k,x,y,hp:52,mhp:52,sleep,conf:0,slow:0,dir:4}));return S;}
+const aims=(S,r=10)=>E.targets(S,r).map(t=>[t.d,t.m.u]);
+Object.assign(T,{
+  照準は一直線だけで_眠る敵も含む(){A.deepEqual(aims(hall([9,5],[8,6])),[[2,1]]);A.deepEqual(aims(hall([8,8,'golem',999])),[[3,1]]);A.deepEqual(aims(hall([8,6])),[]);A.deepEqual(aims(hall([9,5],[5,2])),[[0,2],[2,1]]);},
+  照準は手前の敵で止まり_射程を守る(){A.deepEqual(aims(hall([9,5],[7,5])),[[2,2]]);A.deepEqual(aims(hall([15,5])),[[2,1]]);A.deepEqual(aims(hall([16,5])),[]);A.deepEqual(aims(hall([17,5]),12),[[2,1]]);A.deepEqual(aims(hall([18,5]),12),[]);},
+  照準は壁と角を通らず_見えない敵を教えない(){let S=hall([9,5]);S.map[id(7,5)]=0;A.deepEqual(aims(S),[]);S=hall([8,8]);S.map[id(6,5)]=0;A.deepEqual(aims(S),[]);S=hall([9,5]);S.rooms=[];A.deepEqual(aims(S),[]);},
+  照準は平常の店主を数えず_後ろの敵にも届かない(){const S=hall([7,5,'keeper'],[9,5]);S.shop={room:0,mad:0};A.deepEqual(aims(S),[]);S.shop.mad=1;A.deepEqual(aims(S),[[2,1]]);},
+  照準は状態を変えず_実際に当たる敵と一致する(){let n=0;for(let s=1;s<30;s++)for(const it of [{id:'zap',n:5},{id:'arrow',n:5}]){const S=E.create(s);S.mons.forEach((m,i)=>{const r=S.rooms[E.roomOf(S,S.p.x,S.p.y)],x=r.x+i%r.w,y=r.y+(i*3)%r.h;if(!E.monAt(S,x,y)&&(x!==S.p.x||y!==S.p.y)){m.x=x;m.y=y;m.hp=m.mhp=99;}});S.p.inv=[it];
+    const b=JSON.stringify(S),ts=E.targets(S,it.id==='zap'?12:10);A.equal(JSON.stringify(S),b);
+    for(let d=0;d<8;d++){const Q=JSON.parse(b),t=ts.find(t=>t.d===d);E.act(Q,{a:'use',i:0,d});const f=Q.ev.find(e=>e.t==='fly'),m=E.monAt(S,f.b.x,f.b.y);A.equal(m?.u,t?.m.u);if(t)n++;}}A(n>50);}
+});
 // 壺。敵とわなを除いた階で試す
 const calmFloor=()=>{const S=E.create(seed++);S.mons=[];S.traps=[];S.items=[];return S;},pot=(id,n=4)=>({id,n,in:[]}),last=S=>S.log.slice(-6).map(l=>l.t).join();
 const give=(S,...a)=>a.map(t=>(S.p.inv.push(t),t)),use=(S,p,t)=>E.act(S,{a:'use',i:S.p.inv.indexOf(p),...(t&&{j:S.p.inv.indexOf(t)})}),smash=(S,p,d=2)=>E.act(S,{a:'throw',i:S.p.inv.indexOf(p),d});

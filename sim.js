@@ -17,6 +17,8 @@ function bot(S){
   if(n){const d=E.dirTo(p,n);if(E.dist(n,p)===1&&E.pass(S,p.x,p.y,d))return{a:'move',d};
     const dx=n.x-p.x,dy=n.y-p.y;if((!dx||!dy||Math.abs(dx)===Math.abs(dy))&&(i=ix(t=>t.id==='arrow'))>=0)return{a:'use',i,d};
     const r=E.route(S,n.x,n.y);if(r>=0)return{a:'move',d:r};}
+  // ボットは壺を使いこなせないので、かばんを埋めないよう投げて割る
+  if(!awake.length&&(i=ix(t=>K(t)==='pot'&&!t.debt))>=0)return{a:'throw',i,d:0};
   // 店: 装備の更新・回復・食料・正体不明の草を、手持ちの範囲で買う
   const want=t=>{const k=K(t);if(k==='weapon'||k==='shield'){const c=E.eq(S,k);return ITEMS[t.id].v+t.plus>(c?ITEMS[c.id].v+c.plus:0);}return k==='food'||['heal','full'].includes(t.id)||k==='herb'&&!E.known(S,t);};
   const o0=E.itemAt(S,p.x,p.y);if(o0&&o0.it.debt&&o0.it.debt<=p.gold&&want(o0.it)&&inv.length<20&&E.trading(S)){stat.buy++;return{a:'buy'};}

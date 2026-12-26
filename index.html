@@ -12,12 +12,13 @@ body{margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.5 "M PLUS 
 button{font:inherit;font-weight:800;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid #6fd3dc;outline-offset:2px}
 #app{height:100%;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
-header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;padding:8px 16px;font-weight:800;font-variant-numeric:tabular-nums}
+header{position:relative;min-height:44px;background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;padding:8px 16px;font-weight:800;font-variant-numeric:tabular-nums}
 #fl{font:400 22px/1.2 "Dela Gothic One",sans-serif}
 .bar{flex:1 1 130px;max-width:300px;display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;font-size:15px}
 .bar i{display:block;height:12px;border-radius:6px;background:var(--redd);overflow:hidden}
 .bar b{display:block;height:100%;background:#fff;border-radius:6px}
-#st{font-size:14px}
+#st{font-size:14px;margin-right:52px}
+#snd{position:absolute;right:0;bottom:0;min-width:64px;height:44px;padding:0 6px;border:solid transparent;border-width:8px 6px;border-radius:14px;background:var(--redd);background-clip:padding-box;font-size:14px}
 #stage{position:relative;overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer}
 #log{position:absolute;left:0;right:0;bottom:0;margin:0;padding:22px 16px 10px;list-style:none;color:#fff;font-size:15px;line-height:1.45;pointer-events:none;background:linear-gradient(transparent,rgba(11,38,40,.88) 30%);text-shadow:0 1px 2px #000}
@@ -36,7 +37,7 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 #acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 1 0;max-width:230px}
 #acts button{min-height:46px;padding:0 6px}
 #acts #bEx{grid-column:1/-1;background:#ffd66b;color:var(--ink)}#acts #bEx:active{background:#ffe9a8}
-#acts #bHit{background:var(--red)}
+#acts #bHit{background:var(--red);line-height:1.2}#bHit small{display:block;font-size:12px}
 #keys{display:none}
 #bag{background:var(--paper);display:flex;flex-direction:column}
 #bag h2{font:400 19px/1.2 "Dela Gothic One",sans-serif;margin:0;padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -67,14 +68,14 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 @media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:40px}}
 </style></head><body>
 <div id="app">
-<header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span></header>
+<header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span><button id="snd" aria-pressed="true">音あり</button></header>
 <main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol>
 <div id="aim" hidden><span id="aimt"></span><button id="aimx">やめる</button></div>
 <div id="shop" hidden><span id="shopt"></span><button id="sBuy">買う</button><button id="sPay">払う</button><button id="sTake">手に取る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
-<div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ<br>. : 足踏み(長押しで回復)　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る</div>
-<div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃</button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
+<div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ　f: 矢を撃つ<br>r : 休む(HP満タンまで)　. : 足踏み　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る　m: 音の切り替え</div>
+<div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃<small>長押しで矢</small></button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
 <h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><div id="go"><button id="neww">出発する</button></div>
@@ -83,6 +84,8 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 <li>「探索」を押すと、未踏の場所と道具を自動で回り、最後は階段まで歩きます。敵が見えると止まります。</li>
 <li>方向ボタンは、敵がいなければ1回で曲がり角や部屋の入口まで走ります。1マスだけ動くときは、隣のマスをタップします。</li>
 <li>画面や右上の地図をタップすると、その場所まで歩きます。敵に向かって進むと攻撃します。</li>
+<li>「休む」を押すと、HPが満タンになるまで足踏みを続けます。敵が見えると止まります。起きた敵が見える間と満タンのときは、1ターン待つ「足踏み」に変わります。</li>
+<li>矢、杖、投げる道具は、一直線上の当たる敵が1体だけなら自動でねらいます。それ以外は方向を選びます。「攻撃」の長押しで、かばんを開かずに木の矢を撃てます。</li>
 <li>草、手紙、杖、壺は使うまで正体がわかりません。種類と名前の組み合わせは毎回変わります。</li>
 <li>あやしい草は、飲まずに敵へ投げるのも手です。</li>
 <li>壺は、かばんの「入れる」で道具をしまいます。保存の壺だけは後で取り出せます。ほかの壺の中身は、投げて割ると出てきます。</li>
@@ -91,5 +94,5 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 <li>通路で戦えば囲まれません。</li>
 <li>倒れると持ち物もレベルも失い、地下1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
 <ul id="rec"></ul></section></div>
-<script src="engine.js"></script><script src="sprites.js"></script><script src="ui.js"></script>
+<script src="engine.js"></script><script src="sprites.js"></script><script src="sound.js"></script><script src="ui.js"></script>
 </body></html>
