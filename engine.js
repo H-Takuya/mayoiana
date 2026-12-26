@@ -609,5 +609,31 @@
     return b;
   }
 
-  root.Engine = { price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  /* 自動探索の次の一歩。拾える道具と未踏の場所を近い順に回り、なくなれば階段へ向かう。
+     戻り値: {d,to} / {done:true}=やることがない / {stuck:true}=敵かわなで先へ進めない */
+  function explore(S) {
+    const p = S.p, v = visible(S), no = new Set(S.traps.filter(t => t.seen).map(t => id(t.x, t.y)));
+    for (const m of S.mons) if (v[id(m.x, m.y)]) no.add(id(m.x, m.y));
+    const goals = new Map(), full = p.inv.length >= BAG;
+    for (const o of S.items) {
+      const k = o.it.id; if (!S.seen[id(o.x, o.y)] || o.it.debt || o.set) continue;
+      if (!full || k === 'stamp' || k === 'parcel' || k === 'arrow' && p.inv.some(i => i.id === 'arrow' && !i.debt)) goals.set(id(o.x, o.y), 'item');
+    }
+    for (let i = 0; i < W * H; i++) if (S.seen[i] && S.map[i] && !goals.has(i)) for (const [dx, dy] of DIRS) {
+      const x = i % W + dx, y = ((i / W) | 0) + dy; if (open(S, x, y) && !S.seen[id(x, y)]) { goals.set(i, 'new'); break; }
+    }
+    const here = id(p.x, p.y), D = flow(S, p.x, p.y, n => S.seen[n] && !no.has(n));
+    let g = -1; for (const i of goals.keys()) if (D[i] > 0 && (g < 0 || D[i] < D[g])) g = i;
+    let to = goals.get(g);
+    if (g < 0) {
+      goals.delete(here); if (goals.size) return { stuck: true };
+      const s = S.stairs, i = id(s.x, s.y); if (s.x < 0 || !S.seen[i] || i === here) return { done: true };
+      if (D[i] < 0) return { stuck: true }; g = i; to = 'stairs';
+    }
+    const F = flow(S, g % W, (g / W) | 0, n => S.seen[n] && !no.has(n) || n === here), c = F[here];
+    for (const d of [0, 2, 4, 6, 1, 3, 5, 7]) if (pass(S, p.x, p.y, d) && F[id(p.x + DIRS[d][0], p.y + DIRS[d][1])] === c - 1) return { d, to };
+    return { stuck: true };
+  }
+
+  root.Engine = { explore, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

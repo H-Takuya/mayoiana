@@ -34,7 +34,8 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 #dirs button:active,#acts button:active{background:#3a7f80}
 #dirs svg{width:22px;height:22px;display:block;margin:auto}
 #acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 1 0;max-width:230px}
-#acts button{min-height:52px;padding:0 6px}
+#acts button{min-height:46px;padding:0 6px}
+#acts #bEx{grid-column:1/-1;background:#ffd66b;color:var(--ink)}#acts #bEx:active{background:#ffe9a8}
 #acts #bHit{background:var(--red)}
 #keys{display:none}
 #bag{background:var(--paper);display:flex;flex-direction:column}
@@ -61,7 +62,7 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 #how ul{margin:4px 0 0;padding-left:1.3em;font-size:15px}
 @media(max-width:899px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}}
 @media(min-width:900px){#app{grid-template-columns:minmax(0,1fr) 320px}header{grid-column:1/-1}#bag{grid-area:2/2/4/3}#close,#bBag{display:none}#keys{display:block;color:#cfe5e2;font-size:14px;flex:1}}
-@media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:44px}}
+@media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:40px}}
 </style></head><body>
 <div id="app">
 <header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span></header>
@@ -70,14 +71,16 @@ header{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;gap:2px 16px
 <div id="shop" hidden><span id="shopt"></span><button id="sBuy">買う</button><button id="sPay">払う</button><button id="sTake">手に取る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
-<div id="keys">矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ<br>. : 足踏み(長押しで回復)　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る</div>
-<div id="acts"><button id="bBag">かばん</button><button id="bHit">攻撃</button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
+<div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ<br>. : 足踏み(長押しで回復)　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る</div>
+<div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃</button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
 <h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><div id="go"><button id="neww">出発する</button></div>
 <details id="how"><summary>遊び方</summary><ul>
 <li>自分が1回動くと、敵も1回動きます。考える時間は無制限です。</li>
-<li>行きたいマスをタップすると歩きます。敵が見えると止まります。敵に向かって進むと攻撃します。</li>
+<li>「探索」を押すと、未踏の場所と道具を自動で回り、最後は階段まで歩きます。敵が見えると止まります。</li>
+<li>方向ボタンは、敵がいなければ1回で曲がり角や部屋の入口まで走ります。1マスだけ動くときは、隣のマスをタップします。</li>
+<li>画面や右上の地図をタップすると、その場所まで歩きます。敵に向かって進むと攻撃します。</li>
 <li>草、手紙、杖は使うまで正体がわかりません。種類と名前の組み合わせは毎回変わります。</li>
 <li>あやしい草は、飲まずに敵へ投げるのも手です。</li>
 <li>歩くとおなかが減り、0になるとHPが減ります。立ち止まりすぎに注意。</li>

@@ -70,13 +70,33 @@
   function go(d) { if (blocked()) return; trip = null; if (aim) { const o = { ...aim, d }; unaim(); run(o); return; } run({ a: 'move', d }); }
   function travel(x, y) { if (blocked()) return; if (E.route(S, x, y) < 0) return; trip = { x, y, first: true }; }
   function dash(d) { if (blocked()) return; if (aim) return go(d); trip = { d, first: true, room: E.roomOf(S, S.p.x, S.p.y) }; }
+  const tell = t => { S.log.push({ n: S.turn, t }); sync(); };
+  // 方向ボタン: 目の前に何かあるか敵がいれば1歩、それ以外は走る
+  function pad(d) {
+    if (blocked()) return; const x = S.p.x + DIRS[d][0], y = S.p.y + DIRS[d][1];
+    if (aim || S.p.conf || danger() || E.monAt(S, x, y) || E.trapAt(S, x, y)?.seen) go(d); else dash(d);
+  }
+  function explore() {
+    if (blocked()) return; if (trip) { trip = null; return; } unaim();
+    if (danger()) return tell('敵がいる間は、自動では歩けない。');
+    trip = { auto: true, first: true, saw: new Set(E.foes(S).map(m => m.u)) };
+  }
+  function autoStep(t) {
+    const p = S.p, r = E.explore(S);
+    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : S.floor === E.GOAL ? 'この階は探索しつくした。' : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
+    const met = S.shop?.met, food = p.food, fl = S.floor; t.first = false;
+    if (!run({ a: 'move', d: r.d }) || p.conf || S.floor !== fl || S.shop?.met !== met || p.food !== food && (p.food === 20 || !p.food)) { trip = null; return; }
+    if (E.foes(S).some(m => !t.saw.has(m.u))) trip = null; // 眠っている敵でも、初めて見たら止まる
+  }
   function stepTrip() {
     const p = S.p; if (S.over || !trip) return; const t = trip;
     if (!t.first && danger()) { trip = null; return; }
+    if (t.auto) return autoStep(t);
     let d = t.d;
     if (d == null) { d = E.route(S, t.x, t.y); if (d < 0) { trip = null; return; } }
     else if (!t.first) {
       const room = E.roomOf(S, p.x, p.y); if (room !== t.room || p.x === S.stairs.x && p.y === S.stairs.y) { trip = null; return; }
+      if (room >= 0 && [(d + 2) % 8, (d + 6) % 8].some(i => d % 2 === 0 && E.pass(S, p.x, p.y, i) && E.roomOf(S, p.x + DIRS[i][0], p.y + DIRS[i][1]) < 0)) { trip = null; return; } // 横に出口
       if (room < 0) { // 通路は道なりに曲がり、分かれ道で止まる
         const back = (d + 4) % 8, ways = [0, 2, 4, 6].filter(i => i !== back && E.pass(S, p.x, p.y, i));
         if (ways.length !== 1) { trip = null; return; } d = t.d = ways[0];
@@ -85,7 +105,7 @@
     const x = p.x + DIRS[d][0], y = p.y + DIRS[d][1], tr = E.trapAt(S, x, y);
     if (E.monAt(S, x, y) && !(t.first && t.d == null) || tr && tr.seen) { trip = null; return; }
     t.first = false; const n = p.inv.length;
-    if (!run({ a: 'move', d }) || p.conf || t.d != null && p.inv.length !== n) trip = null;
+    if (!run({ a: 'move', d }) || p.conf || t.d != null && (p.inv.length !== n || S.ev.some(e => e.t === 'got'))) trip = null;
   }
   const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包を探そう。' : '階段はまだ見つけていない。' }); sync(); } };
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
@@ -95,6 +115,11 @@
   cv.onpointerdown = e => {
     if (blocked()) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - vw / 2) / T + cam.x + .5), y = Math.floor((e.clientY - r.top - vh / 2) / T + cam.y + .5), dx = x - S.p.x, dy = y - S.p.y;
     if (trip) { trip = null; return; }
+    const mx = (e.clientX - r.left - MX) / MS, my = (e.clientY - r.top - 10) / MS;
+    if (!aim && mx >= -1 && my >= -1 && mx <= W && my <= H + 1) { // ミニマップ: いちばん近い既知の床へ
+      let b = -1, bd = 36; for (let i = 0; i < W * H; i++) if (S.seen[i] && S.map[i]) { const q = (i % W + .5 - mx) ** 2 + (((i / W) | 0) + .5 - my) ** 2; if (q < bd) { bd = q; b = i; } }
+      if (b >= 0) travel(b % W, (b / W) | 0); return;
+    }
     if (!dx && !dy) { if (aim) return; if (x === S.stairs.x && y === S.stairs.y) stairs(); else act('wait'); return; }
     if (aim) return go((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 10) % 8);
     if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) return go(E.dirTo(S.p, { x, y }));
@@ -103,13 +128,13 @@
   // 長押しで繰り返すボタン
   function hold(b, f) {
     let t = 0; const stop = () => { clearTimeout(t); t = 0; };
-    b.onpointerdown = e => { e.preventDefault(); f(); const again = () => { if (danger()) return stop(); f(); t = setTimeout(again, 95); }; stop(); t = setTimeout(again, 320); };
+    b.onpointerdown = e => { e.preventDefault(); f(); const again = () => { if (danger()) return stop(); if (!trip) f(); t = setTimeout(again, 95); }; stop(); t = setTimeout(again, 320); };
     b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail) f(); }; b.oncontextmenu = e => e.preventDefault();
   }
   const names = ['上', '右上', '右', '右下', '下', '左下', '左', '左上'];
   $('dirs').innerHTML = [7, 0, 1, 6, -1, 2, 5, 4, 3].map(d => d < 0 ? '<span></span>' : `<button data-d="${d}" aria-label="${names[d]}"><svg viewBox="0 0 20 20"><path d="M10 2l7 13H3z" fill="currentColor" transform="rotate(${d * 45} 10 10)"/></svg></button>`).join('');
-  $('dirs').querySelectorAll('button').forEach(b => hold(b, () => go(+b.dataset.d)));
-  hold($('bWait'), () => act('wait')); $('bHit').onclick = () => act('hit'); $('bSt').onclick = stairs; $('bBag').onclick = () => { trip = null; openBag(true); };
+  $('dirs').querySelectorAll('button').forEach(b => hold(b, () => pad(+b.dataset.d)));
+  hold($('bWait'), () => act('wait')); $('bHit').onclick = () => act('hit'); $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
   const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -123,6 +148,7 @@
     const d = KEY[e.code];
     if (d != null) { e.preventDefault(); if (e.repeat && danger()) return; e.shiftKey ? !e.repeat && dash(d) : go(d); return; }
     if (e.key === '>') return stairs();
+    if (e.code === 'KeyO') { if (!e.repeat) explore(); return; }
     if (e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
     if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
     if (e.code === 'KeyI') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
@@ -165,7 +191,7 @@
   function frame(now) {
     requestAnimationFrame(frame); if (!S || !vw || !playing && !dirty) return;
     const dt = Math.min(60, now - last); if (dt < 15) return; last = now;
-    if (trip && playing && now - (frame.t || 0) > 75) { frame.t = now; stepTrip(); }
+    if (trip && playing && now - (frame.t || 0) > 45) { frame.t = now; stepTrip(); }
     dirty = false; fx = fx.filter(e => now < e.s + e.d);
     const p = S.p, me = glide(0, p, dt), ck = calm ? 1 : 1 - Math.exp(-dt / 70); cam.x += (me.x - cam.x) * ck; cam.y += (me.y - cam.y) * ck;
     const X = x => Math.round((x - cam.x - .5) * T + vw / 2), Y = y => Math.round((y - cam.y - .5) * T + vh / 2);
@@ -205,8 +231,9 @@
     mini();
   }
   function label(t, x, y, c, s) { g.font = `400 ${s}px "Dela Gothic One",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = '#17282b'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); }
+  let MX = 0, MS = 3; // ミニマップの左端と1マスの大きさ
   function mini() {
-    const s = vw > 700 ? 4 : 3, ox = vw - W * s - 10, oy = 10, dot = (x, y, c, e = 0) => { g.fillStyle = c; g.fillRect(ox + x * s - e, oy + y * s - e, s + e * 2, s + e * 2); };
+    const s = MS = vw > 700 ? 4 : 3, ox = MX = vw - W * s - 10, oy = 10, dot = (x, y, c, e = 0) => { g.fillStyle = c; g.fillRect(ox + x * s - e, oy + y * s - e, s + e * 2, s + e * 2); };
     g.fillStyle = 'rgba(11,38,40,.72)'; g.fillRect(ox - 4, oy - 4, W * s + 8, H * s + 8);
     for (let i = 0; i < W * H; i++) if (S.map[i] && S.seen[i]) dot(i % W, (i / W) | 0, S.map[i] === 1 ? '#5fa79f' : '#3d8682');
     for (const o of S.items) if (S.seen[id(o.x, o.y)]) dot(o.x, o.y, '#fff');

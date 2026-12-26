@@ -19,6 +19,10 @@ const T={
   階を下りると精算は消える(){const S=shop(),o=goods(S)[0];stand(S,o);E.act(S,{a:'take'});S.p.x=S.stairs.x;S.p.y=S.stairs.y;E.act(S,{a:'stairs'});A.equal(E.unpaid(S),0);}
 };
 for(const k in T){for(let n=0;n<40;n++)T[k]();console.log('ok',k);}
+for(let s=1;s<=300;s++){const S=E.create(s*31);S.floor=1+s%9;S.p.x=S.stairs.x;S.p.y=S.stairs.y;E.act(S,{a:'stairs'});const f=S.floor;let n=0;
+  for(;n<3000&&!S.over&&S.floor===f;n++){S.mons=S.mons.filter(m=>m.k==='keeper');S.traps=[];S.p.hp=S.p.mhp;S.p.food=100;const r=E.explore(S);if(r.d==null){A(r.done,'探索が途中で止まる '+s);break;}A(E.act(S,{a:'move',d:r.d}));}
+  A(n<3000,'探索が終わらない '+s);if(!S.over){A.deepEqual([S.p.x,S.p.y],[S.stairs.x,S.stairs.y]);S.map.forEach((t,i)=>A(!t||S.seen[i],'未踏が残る '+s));A.equal(E.unpaid(S),0);}}
+console.log('ok 自動探索で全域を回り階段に着く');
 // でたらめな操作。店の中から始める
 let r=7;const R=n=>(r=(Math.imul(r,1103515245)+12345)>>>0,Math.floor(r/65536)%n),seen={};
 for(let g=0;g<400;g++){const S=shop();S.p.inv=S.p.inv.concat(['swap','away','warp','haste','feast','sleepy','bolt','call','arrow'].map(i=>({id:i,n:5})));stand(S,goods(S)[0]);S.p.gold=R(300);
