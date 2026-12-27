@@ -3,6 +3,8 @@
 <title>迷い穴の郵便屋</title>
 <meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに形が変わる地下10階の迷宮を郵便屋が下り、番人を倒して宛先不明の小包を回収する。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と青緑の石壁、紙色の画面。不思議のダンジョン系、roguelike。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="迷い穴の郵便屋"><meta name="theme-color" content="#d8352a">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
 <style>
 :root{color-scheme:light;--ink:#17282b;--paper:#f8edd6;--paper2:#ecdcb9;--red:#d8352a;--redd:#a82019;--rock:#12393c;--deep:#0b2628;--good:#8fe0c0;--bad:#ffab98}
@@ -51,7 +53,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #list small{font-size:13px;font-weight:500;color:#5d5140;white-space:nowrap}
 #padkeys{display:none}.padon #keys{display:none}.padon #padkeys{display:block;color:#cfe5e2;font-size:14px;flex:1}
 .padon #bag button:focus,.padon #go button:focus{outline:3px solid #0a7f8c;outline-offset:2px}
-@media(max-width:899px){.padon #dirs,.padon #acts{display:none}}
+@media(max-width:899px),(max-height:500px){.padon #dirs,.padon #acts{display:none}}
 .un{color:#7a3b12}
 .more{padding:2px 8px 12px 46px}.more p{margin:0 0 8px;font-size:15px}
 .more div{display:flex;flex-wrap:wrap;gap:6px}.more button{background:var(--ink);color:#fff;border-radius:8px;min-height:44px;padding:0 16px}.more button:first-child{background:var(--red)}
@@ -67,9 +69,16 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #rec{font-size:15px;margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:2px 22px}
 #how{margin:0 0 12px}#how summary{cursor:pointer;font-weight:800;min-height:32px}
 #how ul{margin:4px 0 0;padding-left:1.3em;font-size:15px}
-@media(max-width:899px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}}
-@media(min-width:900px){#app{grid-template-columns:minmax(0,1fr) 320px}header{grid-column:1/-1}#bag{grid-area:2/2/4/3}#close,#bBag{display:none}#keys{display:block;color:#cfe5e2;font-size:14px;flex:1}}
+@media(max-width:899px),(max-height:500px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}}
+@media(min-width:900px) and (min-height:501px){#app{grid-template-columns:minmax(0,1fr) 320px}header{grid-column:1/-1}#bag{grid-area:2/2/4/3}#close,#bBag{display:none}#keys{display:block;color:#cfe5e2;font-size:14px;flex:1}}
 @media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:40px}}
+@media(max-width:899px),(max-height:500px){.padon #padkeys .pc{display:none}.padon #pad{padding-block:8px}}
+/* スマホ横向き: 操作を左右に分け、盤面を縦いっぱいに使う */
+@media(max-height:500px) and (orientation:landscape){
+#app{grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto}header{grid-column:1/-1;padding-block:4px}#stage{grid-area:2/2}#pad{display:contents}
+#dirs,#acts{background:var(--rock);align-content:center;padding:8px 10px}#dirs{grid-area:2/1;grid-auto-rows:52px}#acts{grid-area:2/3;grid-template-columns:112px;gap:6px;max-width:none}
+#padkeys{grid-area:3/1/4/-1;background:var(--rock);padding:6px 16px}#bag{inset:0 0 0 auto;width:min(420px,100%);border-radius:0}
+#over{grid-template:minmax(0,1fr)/minmax(0,2fr) minmax(0,3fr);overflow:hidden}#card{overflow:auto;padding:18px 20px}#card h1{font-size:30px}}
 </style></head><body>
 <div id="app">
 <header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span><button id="snd" aria-pressed="true">音あり</button></header>
@@ -79,7 +88,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
 <div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ　f: 矢を撃つ<br>r : 休む(HP満タンまで)　. : 足踏み　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る　m: 音の切り替え</div>
-<div id="padkeys">スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ<br>A: 攻撃・決定(階段では下りる、店では買う・払う)　B: 休む・戻る<br>X: かばん　Y: 探索　L: 足踏み　R: 矢　ZL: 階段へ<br>+: 店の商品を手に取る　-: 音の切り替え</div>
+<div id="padkeys">A: 攻撃・決定　B: 休む・戻る　X: かばん　Y: 探索　R: 矢　ZL: 階段へ<span class="pc"><br>スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ　L: 足踏み<br>Aは階段では下りる、店では買う・払う<br>+: 店の商品を手に取る　-: 音の切り替え</span></div>
 <div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃<small>長押しで矢</small></button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">

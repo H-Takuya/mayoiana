@@ -83,6 +83,7 @@ Switch Proコントローラーなど、ブラウザの Gamepad API の標準配
 | `sound.js` | 効果音(Web Audioで合成。音声ファイルなし) |
 | `sprites.js` | 絵のデータ(canvasとSVGで共用) |
 | `index.html` | 画面の枠とスタイル |
+| `icon.png` | ホーム画面用のアイコン |
 | `sim.js` | 自動プレイによる難易度の計測と検査 |
 | `test.js` | 店、壺、番人などの規則、自動照準、自動探索のテスト、でたらめな操作への耐性検査(`node test.js`) |
 
