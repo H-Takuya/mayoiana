@@ -153,7 +153,7 @@
     const k = ITEMS[key].k, it = { id: key };
     if (k === 'weapon' || k === 'shield') it.plus = rnd(S) < .45 ? ri(S, -1, 2) : 0;
     if (k === 'staff') it.n = ri(S, 4, 7);
-    if (k === 'arrow') it.n = ri(S, 5, 12);
+    if (k === 'arrow') it.n = ri(S, 10, 20);
     if (k === 'pot') { it.n = ri(S, 3, 5); it.in = []; } // n: 残り容量
     return it;
   }
