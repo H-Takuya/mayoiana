@@ -69,6 +69,7 @@
     wolf: { name: 'はやて狼', hp: 26, atk: 9, def: 6, exp: 38, f: [6, 10], sp: 2, d: '2回行動' },
     lizard: { name: '火ふきトカゲ', hp: 42, atk: 14, def: 9, exp: 60, f: [8, 10], ab: 'fire', d: '遠くから火をふく' },
     golem: { name: '石の番人', hp: 52, atk: 17, def: 11, exp: 75, f: [8, 10], d: '一撃が重い' },
+    warden: { name: '小包の番人', hp: 150, atk: 20, def: 9, exp: 0, f: [99, 99], d: '腕を振り上げたら離れる' },
     keeper: { name: '店主', hp: 160, atk: 32, def: 13, exp: 300, f: [99, 99], sp: 2, d: '怒らせてはいけない' }
   };
   const TRAPS = { pit: '落とし穴', mine: '地雷', dart: '矢のわな', spin: '回転床', gas: '眠りガス', warp: 'ワープ床', rust: 'さび水' };
@@ -107,6 +108,13 @@
     if (d.k === 'weapon' || d.k === 'shield') return d.name + (it.plus ? (it.plus > 0 ? '+' : '') + it.plus : '');
     if (d.k === 'staff' || d.k === 'pot') return `${d.name}[${it.n}]`;
     return d.name;
+  }
+
+  // 武器と盾の強さと、今の装備との差。ほかの道具は null
+  function power(S, it) {
+    const k = ITEMS[it.id].k; if (k !== 'weapon' && k !== 'shield') return null;
+    const v = i => i ? ITEMS[i.id].v + i.plus : 0;
+    return { n: v(it), diff: v(it) - v(eq(S, k)) };
   }
 
   function visible(S, from) {
@@ -196,11 +204,14 @@
         for (let y = m; y < q.y; y++) dig(x2, y, 2);
       }
     }
-    if (S.floor >= 2 && S.floor < GOAL && rnd(S) < SHOP_RATE) openShop(S);
+    if (S.floor >= 2 && S.floor < GOAL) { // 4階続けて店がなければ、次は必ず開こうとする
+      if (rnd(S) < SHOP_RATE || (S.noshop || 0) >= 4) openShop(S);
+      S.noshop = S.shop ? 0 : (S.noshop || 0) + 1;
+    }
     Object.assign(S.p, freeTile(S));
     const home = roomOf(S, S.p.x, S.p.y), far = (x, y) => roomOf(S, x, y) !== home;
     const st = freeTile(S, far);
-    if (S.floor < GOAL) S.stairs = st; else S.items.push({ ...st, it: { id: 'parcel' } });
+    if (S.floor < GOAL) S.stairs = st; else newMon(S, st.x, st.y, 'warden').sleep = 999; // 小包は番人が持っている
     for (let n = ri(S, 5, 8), it; n > 0;) { const t = freeTile(S); it = newItem(S); if (t) S.items.push({ ...t, it }); if (ITEMS[it.id].k !== 'pot') n--; } // 壺は個数に数えない(ほかの道具を減らさない)
     for (let n = ri(S, 2, 4); n--;) { const t = freeTile(S); if (t) S.items.push({ ...t, it: stamps(S) }); }
     // 食料の救済: 3階続けて出なければ必ず置く
@@ -209,7 +220,7 @@
     for (let n = ri(S, 1, 2 + (S.floor >> 1)); n--;) { const t = freeTile(S); if (t) S.traps.push({ ...t, t: pick(S, Object.keys(TRAPS).filter(k => k !== 'pit' || S.floor < GOAL)), seen: 0 }); }
     for (let n = ri(S, 4, 5 + (S.floor >> 2)); n--;) { const t = freeTile(S, far); if (t) newMon(S, t.x, t.y).sleep = rnd(S) < .45 ? 999 : 0; }
     if (S.floor >= 3 && rnd(S) < .18) {
-      const c = S.rooms.map((_, i) => i).filter(i => i !== home && !(S.shop && S.shop.room === i));
+      const c = S.rooms.map((_, i) => i).filter(i => i !== home && !(S.shop && S.shop.room === i) && !S.mons.some(m => m.k === 'warden' && roomOf(S, m.x, m.y) === i));
       S.house = pick(S, c); const inH = (x, y) => roomOf(S, x, y) === S.house;
       for (let n = 8; n--;) { const t = freeTile(S, inH); if (t) newMon(S, t.x, t.y).sleep = 999; }
       for (let n = 5; n--;) { const t = freeTile(S, inH); if (t) S.items.push({ ...t, it: newItem(S) }); }
@@ -311,8 +322,10 @@
     const D = MONS[m.k];
     if (m.hp <= 0) {
       S.ev.push({ t: 'poof', x: m.x, y: m.y }); say(S, `${D.name}に${n}ダメージ。倒した!`);
-      S.mons = S.mons.filter(o => o !== m); S.kills++; gain(S, D.exp);
+      S.mons = S.mons.filter(o => o !== m); S.kills++; if (!m.hunt) gain(S, D.exp);
+      if (m.k === 'warden') { const it = { id: 'parcel' }; if (!place(S, m.x, m.y, it)) S.items.unshift({ x: m.x, y: m.y, it }); say(S, '番人が小包を落とした!', 'good'); return; }
       if (m.k === 'keeper') S.shop = null;
+      if (m.hunt) return; // 見回りは稼ぎにならない
       if (rnd(S) < .1) place(S, m.x, m.y, newItem(S)); else if (rnd(S) < .12) place(S, m.x, m.y, stamps(S));
       return;
     }
@@ -378,14 +391,19 @@
       case 'dizzy': p.conf = 10; say(S, '目がまわる!', 'bad'); break;
     }
   }
+  // 番人は眠りと混乱が短く、のろま・転送は効かない
+  const tough = (S, m) => { if (m.k !== 'warden') return false; say(S, '番人には効かない!', 'bad'); return true; };
+  const span = (m, n) => m.k === 'warden' ? 4 : n;
+  // 立入禁止の手紙は、上に立ったまま攻撃すると破れる
+  function tear(S) { if (!warded(S)) return; S.items = S.items.filter(o => o !== itemAt(S, S.p.x, S.p.y)); say(S, '攻撃したので、足もとの「立入禁止の手紙」が破れた。', 'bad'); }
   function splash(S, it, m) { // 草を敵に当てた
     const n = MONS[m.k].name;
     switch (it.id) {
       case 'heal': case 'full': case 'life': m.hp = m.mhp; say(S, `${n}は元気になった。`, 'bad'); break;
-      case 'poison': m.weak = 1; m.slow = 1; say(S, `${n}は弱った。`, 'good'); break;
-      case 'sleepy': m.sleep = 15; say(S, `${n}は眠った。`, 'good'); break;
-      case 'dizzy': m.conf = 15; say(S, `${n}は混乱した。`, 'good'); break;
-      case 'warp': warpTo(S, m); say(S, `${n}はどこかへ飛んでいった。`, 'good'); break;
+      case 'poison': m.weak = 1; if (m.k !== 'warden') m.slow = 1; say(S, `${n}は弱った。`, 'good'); break;
+      case 'sleepy': m.sleep = span(m, 15); say(S, `${n}は眠った。`, 'good'); break;
+      case 'dizzy': m.conf = span(m, 15); say(S, `${n}は混乱した。`, 'good'); break;
+      case 'warp': if (tough(S, m)) break; warpTo(S, m); say(S, `${n}はどこかへ飛んでいった。`, 'good'); break;
       default: hit(S, m, 2); return;
     }
     learn(S, it);
@@ -400,8 +418,8 @@
         if (e) { e.plus++; say(S, `${itemName(S, e)}になった。`, 'good'); } else say(S, '装備していないので何も起きなかった。'); break;
       }
       case 'light': S.seen.fill(1); say(S, 'フロアの見取り図が頭に入った。', 'good'); break;
-      case 'bolt': say(S, 'いかずちが走る!'); S.ev.push({ t: 'flash' }); foes(S).forEach(m => hit(S, m, 25)); break;
-      case 'lull': foes(S).forEach(m => m.sleep = 15); say(S, 'やさしい歌が聞こえる……', 'good'); break;
+      case 'bolt': say(S, 'いかずちが走る!'); S.ev.push({ t: 'flash' }); if (foes(S).length) tear(S); foes(S).forEach(m => hit(S, m, 25)); break;
+      case 'lull': foes(S).forEach(m => m.sleep = span(m, 15)); say(S, 'やさしい歌が聞こえる……', 'good'); break;
       case 'ward': say(S, '「立入禁止」と書いてある。置いて使うものらしい。'); break;
       case 'call': for (let n = 3; n--;) { const t = near(S, S.p.x, S.p.y); if (t) newMon(S, t.x, t.y); } say(S, '敵が集まってきた!', 'bad'); break;
     }
@@ -411,15 +429,15 @@
     it.n--; if (it.debt) { const c = Math.min(it.debt - 1, 12); it.debt -= c; S.p.due += c; } // 売り物の杖は振った分だけ請求
     const { m } = fly(S, d, 12, 'zap');
     if (!m) { say(S, '魔法の弾は壁に当たって消えた。'); return; }
-    const n = MONS[m.k].name;
+    const n = MONS[m.k].name; if (!calm(S, m)) tear(S);
     switch (it.id) {
       case 'blow': {
         for (let i = 0; i < 8; i++) { if (!pass(S, m.x, m.y, d)) break; const x = m.x + DIRS[d][0], y = m.y + DIRS[d][1]; if (monAt(S, x, y)) break; m.x = x; m.y = y; }
         say(S, `${n}を吹き飛ばした!`); hit(S, m, 5); break;
       }
       case 'swap': { const { x, y } = S.p; S.p.x = m.x; S.p.y = m.y; m.x = x; m.y = y; say(S, `${n}と入れ替わった。`); break; }
-      case 'slow': m.slow = 1; say(S, `${n}の動きがのろくなった。`, 'good'); break;
-      case 'away': warpTo(S, m); say(S, `${n}はどこかへ飛んでいった。`, 'good'); break;
+      case 'slow': if (tough(S, m)) break; m.slow = 1; say(S, `${n}の動きがのろくなった。`, 'good'); break;
+      case 'away': if (tough(S, m)) break; warpTo(S, m); say(S, `${n}はどこかへ飛んでいった。`, 'good'); break;
       case 'zap': hit(S, m, 20); break;
     }
     learn(S, it);
@@ -449,7 +467,7 @@
   function takeOne(S, i) { const it = S.p.inv[i]; if (it.id === 'arrow' && it.n > 1) { const o = { id: 'arrow', n: 1 }; if (it.debt) { o.debt = Math.ceil(it.debt / it.n); it.debt -= o.debt; } it.n--; return o; } S.p.inv.splice(i, 1); return it; }
   function throwItem(S, i, d) {
     const all = S.p.inv[i], it = takeOne(S, i), k = ITEMS[it.id].k; it.eq = 0;
-    const { x, y, m } = fly(S, d, 10, it.id);
+    const { x, y, m } = fly(S, d, 10, it.id); if (m && !calm(S, m)) tear(S);
     if (k === 'pot') { // 当たっても外れても割れる
       charge(S, it); if (m) { if (rnd(S) < .1) say(S, `${MONS[m.k].name}にかわされた。`); else hit(S, m, 4); }
       S.ev.push({ t: 'smash' });
@@ -507,6 +525,21 @@
     if (monAt(S, x, y) || S.p.x === x && S.p.y === y) return false;
     m.x = x; m.y = y; m.dir = d; return true;
   }
+  /* 番人の大振り: 腕を上げた次の番に、隣のマスへ強打。1歩離れれば空振りして1回休む。
+     m.wind: 1=振り上げ中 / 2=空振り後のすき  m.cd: 次の大振りまでの番数 */
+  function smash(S, m, sees) {
+    const p = S.p, by = sees && dist(m, p) <= 1;
+    if (m.wind === 1) {
+      S.ev.push({ t: 'smash' }); m.cd = 4;
+      if (by) { m.wind = 0; const h = hurt(S, MONS.warden.atk * 2 * (m.weak ? .5 : 1), pDef(S)); say(S, `番人の大振りで${h}ダメージ!`, 'bad'); harm(S, h, '小包の番人に叩きつぶされ'); }
+      else { m.wind = 2; say(S, '番人の大振りは空を切った。すきだらけだ!', 'good'); }
+      return true;
+    }
+    if (m.wind === 2) { m.wind = 0; return true; }
+    if (m.cd > 0) m.cd--;
+    else if (by) { m.wind = 1; say(S, '番人が腕を振り上げた! 赤いマスから離れよう!', 'bad'); S.ev.push({ t: 'house' }); return true; }
+    return false;
+  }
   function monAct(S, m, D) {
     const K = MONS[m.k], p = S.p, n = K.name;
     if (m.sleep > 0) {
@@ -516,8 +549,9 @@
     }
     if (m.conf > 0) { m.conf--; monStep(S, m, ri(S, 0, 7)); return; }
     if (calm(S, m)) { keeperAct(S, m); return; }
-    if (K.ab === 'erratic' && rnd(S) < .45) { monStep(S, m, ri(S, 0, 7)); return; }
-    const far = D[id(m.x, m.y)], room = roomOf(S, m.x, m.y), sees = room >= 0 && room === roomOf(S, p.x, p.y) || far >= 0 && (far <= 3 || m.k === 'keeper');
+    if (K.ab === 'erratic' && !m.hunt && rnd(S) < .45) { monStep(S, m, ri(S, 0, 7)); return; }
+    const far = D[id(m.x, m.y)], room = roomOf(S, m.x, m.y), sees = room >= 0 && room === roomOf(S, p.x, p.y) || far >= 0 && (far <= 3 || m.k === 'keeper' || m.hunt);
+    if (m.k === 'warden' && smash(S, m, sees)) return;
     if (sees) {
       const d = dirTo(m, p);
       if (dist(m, p) === 1 && pass(S, m.x, m.y, d)) {
@@ -549,10 +583,11 @@
     if (!opts.length || !monStep(S, m, pick(S, opts))) { m.stuck = (m.stuck || 0) + 1; if (m.stuck > 3) { m.goal = null; m.stuck = 0; } }
   }
 
+  const HUNGER = 8, STAY = 800; // 満腹度が1減るターン数 / 見回りが来るまでのターン数
   function world(S) { // 自分以外の1ターン
     const p = S.p; S.turn++; S.since++;
     if (p.conf) p.conf--;
-    if (S.turn % 10 === 0 && p.food > 0) { p.food--; if (p.food === 20) say(S, 'おなかが減ってきた。', 'bad'); if (!p.food) say(S, 'もう歩けない……何か食べないと!', 'bad'); }
+    if (S.turn % HUNGER === 0 && p.food > 0) { p.food--; if (p.food === 20) say(S, 'おなかが減ってきた。', 'bad'); if (!p.food) say(S, 'もう歩けない……何か食べないと!', 'bad'); }
     if (p.food > 0) { p.reg += p.mhp / 100; if (p.reg >= 1) { const g = Math.floor(p.reg); p.reg -= g; p.hp = Math.min(p.mhp, p.hp + g); } }
     else harm(S, 1, '空腹で');
     const D = flow(S, p.x, p.y);
@@ -560,6 +595,11 @@
       if (m.slow && S.turn % 2) continue;
       for (let n = MONS[m.k].sp || 1; n-- && !S.over && m.hp > 0;) monAct(S, m, D);
       if (S.over) return;
+    }
+    if (S.since === STAY - 100) say(S, '長居しすぎた。遠くから足音が聞こえる……', 'bad');
+    if (S.since >= STAY && (S.since - STAY) % 50 === 0 && S.mons.length < 14) { // 3階ぶん強い敵が、まっすぐ追ってくる
+      const v = visible(S), f = Math.min(GOAL, S.floor + 3), t = freeTile(S, (x, y) => !v[id(x, y)]);
+      if (t) { newMon(S, t.x, t.y, pick(S, Object.keys(MONS).filter(k => f >= MONS[k].f[0] && f <= MONS[k].f[1]))).hunt = 1; say(S, '見回りの魔物がやってきた!', 'bad'); }
     }
     if (S.since % 45 === 0 && S.mons.length < 14) { const v = visible(S), t = freeTile(S, (x, y) => !v[id(x, y)]); if (t) newMon(S, t.x, t.y); }
   }
@@ -573,6 +613,8 @@
   function arrive(S) {
     const p = S.p;
     if (roomOf(S, p.x, p.y) === S.house && S.house >= 0) { const h = S.house; S.house = -1; say(S, '魔物の巣だ!', 'bad'); S.ev.push({ t: 'house' }); S.mons.filter(m => roomOf(S, m.x, m.y) === h).forEach(m => m.sleep = ri(S, 1, 4)); }
+    const w = S.mons.find(m => m.k === 'warden' && m.sleep > 100);
+    if (w && roomOf(S, p.x, p.y) === roomOf(S, w.x, w.y)) { w.sleep = 0; w.cd = 2; say(S, '「宛先のない荷物は、渡せない」小包の番人が動き出した!', 'bad'); S.ev.push({ t: 'house' }); }
     if (S.shop && !S.shop.met && roomOf(S, p.x, p.y) === S.shop.room) { S.shop.met = 1; say(S, S.shop.mad ? '荒らされた店だ。' : '「いらっしゃい!」切手で買い物ができる。', 'good'); }
     pickUp(S); if (S.over) return;
     if (S.stairs.x === p.x && S.stairs.y === p.y) say(S, '下り階段がある。');
@@ -651,6 +693,7 @@
     if (pass(S, p.x, p.y, d)) {
       const m = monAt(S, x, y), t = trapAt(S, x, y);
       if (m && calm(S, m) && S.turn - S.shop.warn > 3) { S.shop.warn = S.turn; S.ev = []; say(S, '店主だ。もう一度攻撃すると敵にまわる。', 'bad'); return false; }
+      if (m && !calm(S, m)) tear(S);
       if (m) { if (rnd(S) < .08) say(S, `${MONS[m.k].name}にかわされた。`); else hit(S, m, hurt(S, pAtk(S), MONS[m.k].def)); }
       else if (t && !t.seen) { t.seen = 1; say(S, `${TRAPS[t.t]}を見つけた。`, 'good'); }
     }
@@ -661,7 +704,7 @@
   function route(S, tx, ty) {
     const tr = new Set(S.traps.filter(t => t.seen).map(t => id(t.x, t.y)));
     const k = keeper(S); if (k && calm(S, k) && (k.x !== tx || k.y !== ty)) tr.add(id(k.x, k.y)); // 店主はよけて歩く
-    const F = flow(S, tx, ty, n => S.seen[n] && !tr.has(n)), c = F[id(S.p.x, S.p.y)]; if (c <= 0) return -1;
+    const F = flow(S, tx, ty, n => S.seen[n] && !tr.has(n) || n === id(S.p.x, S.p.y)), c = F[id(S.p.x, S.p.y)]; if (c <= 0) return -1;
     let b = -1; for (const d of [0, 2, 4, 6, 1, 3, 5, 7]) if (pass(S, S.p.x, S.p.y, d) && F[id(S.p.x + DIRS[d][0], S.p.y + DIRS[d][1])] === c - 1) { b = d; break; }
     return b;
   }
@@ -692,5 +735,5 @@
     return { stuck: true };
   }
 
-  root.Engine = { fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  root.Engine = { power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -63,8 +63,24 @@ Object.assign(T,{
 for(const k in T){for(let n=0;n<40;n++)T[k]();console.log('ok',k);}
 for(let s=1;s<=300;s++){const S=E.create(s*31);S.floor=1+s%9;S.p.x=S.stairs.x;S.p.y=S.stairs.y;E.act(S,{a:'stairs'});const f=S.floor;let n=0;
   for(;n<3000&&!S.over&&S.floor===f;n++){S.mons=S.mons.filter(m=>m.k==='keeper');S.traps=[];S.p.hp=S.p.mhp;S.p.food=100;const r=E.explore(S);if(r.d==null){A(r.done,'探索が途中で止まる '+s);break;}A(E.act(S,{a:'move',d:r.d}));}
-  A(n<3000,'探索が終わらない '+s);if(!S.over){A.deepEqual([S.p.x,S.p.y],[S.stairs.x,S.stairs.y]);S.map.forEach((t,i)=>A(!t||S.seen[i],'未踏が残る '+s));A.equal(E.unpaid(S),0);}}
+  A(n<3000,'探索が終わらない '+s);if(!S.over){if(f<10)A.deepEqual([S.p.x,S.p.y],[S.stairs.x,S.stairs.y]);S.map.forEach((t,i)=>A(!t||S.seen[i],'未踏が残る '+s));A.equal(E.unpaid(S),0);}}
 console.log('ok 自動探索で全域を回り階段に着く');
+// 番人・長居・手紙・わな・店の救済
+const deep=(n=10)=>{const S=E.create(seed++);while(S.floor<n){S.p.x=S.stairs.x;S.p.y=S.stairs.y;S.p.hp=S.p.mhp=9999;E.act(S,{a:'stairs'});}S.p.hp=S.p.mhp=9999;return S;};
+const U={
+  番人が小包を守る(){const S=deep(),w=S.mons.find(m=>m.k==='warden');A(w.sleep>100);A(!S.items.some(o=>o.it.id==='parcel'));S.mons=[w];S.traps=[];S.items=[];
+    const d=[0,1,2,3,4,5,6,7].find(d=>E.pass(S,w.x,w.y,d));S.p.x=w.x+DIRS[d][0];S.p.y=w.y+DIRS[d][1];S.p.str=99;let n=0;while(S.mons.includes(w)&&n++<99)E.act(S,{a:'hit',d:(d+4)%8});A(S.items.some(o=>o.it.id==='parcel'));
+    const o=S.items.find(o=>o.it.id==='parcel');S.mons=[];n=0;while(!S.over&&n++<20)E.act(S,{a:'move',d:E.route(S,o.x,o.y)});A.equal(S.over,'clear');},
+  番人の大振りは離れれば空振り(){for(const far of[0,1]){const S=hall([9,5,'warden']),w=S.mons[0];w.hp=w.mhp=170;S.p.hp=S.p.mhp=999;S.p.x=far?7:8;w.cd=9;w.wind=1;E.act(S,{a:'wait'});A.equal(S.p.hp<999,!far);A.equal(w.wind,far?2:0);if(far){const x=w.x;E.act(S,{a:'wait'});A.equal(w.x,x);}}},
+  番人には転送とのろまが効かない(){const S=hall([9,5,'warden']),w=S.mons[0];w.hp=w.mhp=170;w.cd=99;S.p.hp=S.p.mhp=999;S.p.inv=[{id:'slow',n:5},{id:'away',n:5},{id:'sleepy'}];E.act(S,{a:'use',i:0,d:2});A(!w.slow);E.act(S,{a:'use',i:1,d:2});A(E.dist(w,S.p)<=4);},
+  立入禁止は攻撃で破れる(){const S=hall([6,5,'golem']);S.p.hp=S.p.mhp=999;S.p.inv=[{id:'ward'}];E.act(S,{a:'drop',i:0});E.act(S,{a:'wait'});A.equal(S.p.hp,999);A.equal(S.items.length,1);const m=S.mons[0];m.sleep=999;m.x=6;m.y=5;E.act(S,{a:'hit',d:2});A.equal(S.items.length,0);},
+  長居すると見回りが来る(){const S=deep(4);S.since=799;S.mons=[];E.act(S,{a:'wait'});const m=S.mons.find(m=>m.hunt);A(m);const e=S.p.exp,far=E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)];m.slow=0;for(let i=0;i<5;i++)E.act(S,{a:'wait'});A(E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)]<far||m.conf);A.equal(S.p.exp,e);},
+  わなの上から歩ける(){const S=deep(3);S.seen.fill(1);S.mons=[];const t=S.traps[0];t.seen=1;S.p.x=t.x;S.p.y=t.y;S.traps=[t];const r=S.rooms.find((r,i)=>i!==E.roomOf(S,t.x,t.y));A(E.route(S,r.x,r.y)>=0);},
+  強さの表示(){const S=E.create(1);A.deepEqual(E.power(S,{id:'sword',plus:2}),{n:9,diff:7});A.equal(E.power(S,{id:'heal'}),null);}
+};
+for(const k in U){for(let n=0;n<20;n++)U[k]();console.log('ok',k);}
+{let have=0,run=0,worst=0;for(let s=0;s<200;s++){const S=E.create(5000+s);let gap=0,any=0;while(S.floor<9){S.p.x=S.stairs.x;S.p.y=S.stairs.y;S.p.hp=S.p.mhp=999;E.act(S,{a:'stairs'});if(S.shop){any++;gap=0;}else worst=Math.max(worst,++gap);}have+=any>0;run+=any;}
+console.log('ok 店: 1軒以上',have/2+'%','平均',run/200,'最長の空き',worst);A(have>=190);}
 // でたらめな操作。店の中から始める
 let r=7;const R=n=>(r=(Math.imul(r,1103515245)+12345)>>>0,Math.floor(r/65536)%n),seen={};
 for(let g=0;g<400;g++){const S=shop();S.p.inv=S.p.inv.concat(['swap','away','warp','haste','feast','sleepy','bolt','call','arrow','sword','iron'].map(i=>({id:i,n:5,...(ITEMS[i].v&&{plus:R(5)-2})})),['keep','merge','appraise','change'].map(i=>pot(i,3+R(3))));stand(S,goods(S)[0]);S.p.gold=R(300);

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>迷い穴の郵便屋</title>
-<meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに形が変わる地下10階の迷宮を郵便屋が下り、宛先不明の小包を回収する。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と青緑の石壁、紙色の画面。不思議のダンジョン系、roguelike。">
+<meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに形が変わる地下10階の迷宮を郵便屋が下り、番人を倒して宛先不明の小包を回収する。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と青緑の石壁、紙色の画面。不思議のダンジョン系、roguelike。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
 <style>
@@ -48,6 +48,10 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 .it{display:flex;width:100%;align-items:center;gap:10px;background:none;min-height:44px;padding:4px 8px;border-radius:8px;text-align:left}
 .it:hover,.it[aria-expanded=true]{background:var(--paper2)}
 .it svg{width:28px;height:28px;flex:none}.it span{flex:1}.it em{font-style:normal;font-size:13px;background:var(--ink);color:#fff;border-radius:5px;padding:0 7px}
+#list small{font-size:13px;font-weight:500;color:#5d5140;white-space:nowrap}
+#padkeys{display:none}.padon #keys{display:none}.padon #padkeys{display:block;color:#cfe5e2;font-size:14px;flex:1}
+.padon #bag button:focus,.padon #go button:focus{outline:3px solid #0a7f8c;outline-offset:2px}
+@media(max-width:899px){.padon #dirs,.padon #acts{display:none}}
 .un{color:#7a3b12}
 .more{padding:2px 8px 12px 46px}.more p{margin:0 0 8px;font-size:15px}
 .more div{display:flex;flex-wrap:wrap;gap:6px}.more button{background:var(--ink);color:#fff;border-radius:8px;min-height:44px;padding:0 16px}.more button:first-child{background:var(--red)}
@@ -75,6 +79,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
 <div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ　f: 矢を撃つ<br>r : 休む(HP満タンまで)　. : 足踏み　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る　m: 音の切り替え</div>
+<div id="padkeys">スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ<br>A: 攻撃・決定(階段では下りる、店では買う・払う)　B: 休む・戻る<br>X: かばん　Y: 探索　L: 足踏み　R: 矢　ZL: 階段へ<br>+: 店の商品を手に取る　-: 音の切り替え</div>
 <div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃<small>長押しで矢</small></button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
@@ -91,6 +96,9 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <li>壺は、かばんの「入れる」で道具をしまいます。保存の壺だけは後で取り出せます。ほかの壺の中身は、投げて割ると出てきます。</li>
 <li>歩くとおなかが減り、0になるとHPが減ります。立ち止まりすぎに注意。</li>
 <li>赤い敷物の部屋は店です。拾った切手で買えて、かばんから持ち物を売れます。代金を払わずに店を出ると泥棒です。店主はとても強く、足も速いです。</li>
+<li>地下10階では、小包を番人が守っています。腕を振り上げたら、赤いマスの外へ離れてください。</li>
+<li>同じ階に長くいると、強い見回りの魔物が追ってきます。</li>
+<li>Switchのプロコンなどのコントローラーも使えます。つないだら画面を1回クリックし、ボタンを押してください。Aで攻撃と決定、Bで休むと戻る、Xでかばん、Yで探索です。</li>
 <li>通路で戦えば囲まれません。</li>
 <li>倒れると持ち物もレベルも失い、地下1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
 <ul id="rec"></ul></section></div>

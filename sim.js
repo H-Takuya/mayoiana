@@ -13,6 +13,8 @@ function bot(S){
   }
   if(!awake.length&&(i=ix(t=>['letter','herb'].includes(K(t))&&(!E.known(S,t)||['edge','guard','power','life','wise'].includes(t.id))))>=0)return{a:'use',i,j:0};
   if(!awake.length&&p.hp<p.mhp*.7&&p.food>25)return{a:'wait'};
+  const wd0=awake.find(m=>m.k==='warden'&&m.wind===1&&E.dist(m,p)<=1);
+  if(wd0)for(let d=0;d<8;d++)if(E.pass(S,p.x,p.y,d)){const x=p.x+DIRS[d][0],y=p.y+DIRS[d][1];if(!E.monAt(S,x,y)&&E.dist({x,y},wd0)>1)return{a:'move',d};}
   const n=awake.sort((a,b)=>E.dist(a,p)-E.dist(b,p))[0];
   if(n){const d=E.dirTo(p,n);if(E.dist(n,p)===1&&E.pass(S,p.x,p.y,d))return{a:'move',d};
     const dx=n.x-p.x,dy=n.y-p.y;if((!dx||!dy||Math.abs(dx)===Math.abs(dy))&&(i=ix(t=>t.id==='arrow'))>=0)return{a:'use',i,d};
@@ -30,6 +32,7 @@ function bot(S){
   if(b){const r=E.route(S,b.x,b.y);if(r>=0)return{a:'move',d:r};
     // わなで塞がれていたら踏んで通る
     const kp=E.keeper(S),G=E.flow(S,b.x,b.y,c=>!(kp&&c===id(kp.x,kp.y)&&E.calm(S,kp))),c=G[id(p.x,p.y)];for(let d=0;d<8;d++)if(E.pass(S,p.x,p.y,d)&&G[id(p.x+DIRS[d][0],p.y+DIRS[d][1])]===c-1)return{a:'move',d};}
+  const wd=S.mons.find(m=>m.k==='warden');if(wd){const r=E.route(S,wd.x,wd.y);if(r>=0)return{a:'move',d:r};}
   return{a:'move',d:(S.turn*5+S.p.x)%8};
 }
 const stat={buy:0,shops:0,gold:0};

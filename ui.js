@@ -35,9 +35,10 @@
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
     $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; bag(); shopBar();
   }
+  const might = it => { const w = E.power(S, it); return !w ? '' : `${ITEMS[it.id].k === 'weapon' ? '攻' : '守'}${w.n}${it.eq ? '' : `(今より${w.diff > 0 ? '+' : ''}${w.diff})`}`; };
   function shopBar() { // 商品の上、または未払いがあるときだけ出す
     const it = E.itemAt(S, S.p.x, S.p.y)?.it, on = !!it?.debt, due = E.unpaid(S), ok = E.trading(S);
-    $('shop').hidden = !on && !due; $('shopt').textContent = [on ? `${E.itemName(S, it)} 切手${it.debt}枚` : '', due ? `未払い ${due}枚` : ''].filter(Boolean).join(' / ');
+    $('shop').hidden = !on && !due; $('shopt').textContent = [on ? `${E.itemName(S, it)} ${might(it)} 切手${it.debt}枚` : '', due ? `未払い ${due}枚` : ''].filter(Boolean).join(' / ');
     $('sBuy').hidden = !on || !ok; $('sBuy').disabled = on && it.debt > S.p.gold; $('sTake').hidden = !on; $('sPay').hidden = !due || !ok; $('sPay').disabled = due > S.p.gold;
   }
   const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる', pot: '入れる' })[k];
@@ -48,7 +49,7 @@
     const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
     $('list').innerHTML = inv.map((it, i) => {
       const d = ITEMS[it.id], kn = E.known(S, it);
-      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq ? '<em>装備中</em>' : ''}</button>` +
+      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq ? '<em>装備中</em>' : ''}</button>` +
         (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
     }).join('');
     if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
@@ -111,7 +112,7 @@
   }
   function autoStep(t) {
     const p = S.p, r = E.explore(S);
-    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : S.floor === E.GOAL ? 'この階は探索しつくした。' : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
+    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : S.floor === E.GOAL ? (S.mons.some(m => m.k === 'warden') ? 'この階は探索しつくした。小包は番人が持っている。' : 'この階は探索しつくした。') : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
     const met = S.shop?.met, food = p.food, fl = S.floor; t.first = false;
     if (!run({ a: 'move', d: r.d }) || p.conf || S.floor !== fl || S.shop?.met !== met || p.food !== food && (p.food === 20 || !p.food)) { trip = null; return; }
     if (E.foes(S).some(m => !t.saw.has(m.u))) trip = null; // 眠っている敵でも、初めて見たら止まる
@@ -135,7 +136,7 @@
     t.first = false; const n = p.inv.length;
     if (!run({ a: 'move', d }) || p.conf || t.d != null && (p.inv.length !== n || S.ev.some(e => e.t === 'got'))) trip = null;
   }
-  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包を探そう。' : '階段はまだ見つけていない。' }); sync(); } };
+  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包は番人が持っている。' : '階段はまだ見つけていない。' }); sync(); } };
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
   $('sBuy').onclick = () => deal('buy'); $('sTake').onclick = () => deal('take'); $('sPay').onclick = () => deal('pay');
   const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
@@ -174,6 +175,49 @@
   }
   $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
   const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
+  function step(box, n) { const a = [...box.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled), i = a.indexOf(document.activeElement); a[i < 0 ? 0 : (i + n + a.length) % a.length]?.focus(); }
+
+  /* ---- コントローラー ----
+     ボタン番号は標準配列(位置で決まる)。Switch Proコントローラーでは 0=B 1=A 2=Y 3=X */
+  const PAD = { 0: 'back', 1: 'ok', 2: 'explore', 3: 'bag', 4: 'wait', 5: 'shoot', 6: 'stairs', 8: 'mute', 9: 'take' };
+  let held = new Set(), stick = -1, stickAt = 0, moved = false, nextAt = 0, padOn = false, repeat = true;
+  function padDir(p) {
+    const b = i => !!p.buttons[i]?.pressed; let x = b(15) - b(14), y = b(13) - b(12);
+    if (!x && !y) { const [u = 0, v = 0] = p.axes; if (Math.hypot(u, v) > .55) return (Math.round(Math.atan2(v, u) / (Math.PI / 4)) + 10) % 8; }
+    return x || y ? E.dirTo({ x: 0, y: 0 }, { x, y }) : -1;
+  }
+  function padMove(d, one) { // 真を返したら押し続けても繰り返さない
+    if (!$('over').hidden) { const c = $('card').querySelector('#go button'); c?.focus(); return true; }
+    const box = $('bag').classList.contains('open') || document.activeElement?.closest?.('#bag');
+    if (box) { if (d % 4 === 0) step($('bag'), d === 0 ? -1 : 1); else if (d % 4 === 2) step($('bag'), d === 6 ? -1 : 1); return false; }
+    if (aim) { go(d); return true; }
+    if (danger() || one) { go(d); return danger(); }
+    if (!trip) pad(d); return false;
+  }
+  function padPress(n) {
+    const f = document.activeElement, on = PAD[n]; if (!on) return;
+    if (!$('over').hidden) { if (on === 'ok' && !$('neww').hidden) $('neww').click(); return; }
+    const inBag = $('bag').classList.contains('open') || f?.closest?.('#bag');
+    if (on === 'back') { if (trip) trip = null; else if (aim) unaim(); else if (inBag) openBag(false); else rest(); return; }
+    if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a=use]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
+    const p = S.p;
+    if (on === 'ok') { if (aim) return; if (!$('sBuy').hidden && !$('shop').hidden) { if (!$('sBuy').disabled) deal('buy'); else tell('切手が足りない。'); } else if (!$('sPay').hidden && !$('shop').hidden && !$('sPay').disabled) deal('pay'); else if (p.x === S.stairs.x && p.y === S.stairs.y && !danger()) stairs(); else act('hit'); }
+    else if (on === 'explore') explore(); else if (on === 'wait') act('wait'); else if (on === 'shoot') shoot(); else if (on === 'stairs') stairs(); else if (on === 'mute') flipMute();
+    else if (on === 'take') { if (!$('shop').hidden && !$('sTake').hidden) deal('take'); }
+    else if (on === 'bag') { trip = null; unaim(); openBag(true); $('list').querySelector('button')?.focus(); }
+  }
+  function pollPad(now) {
+    let ps = []; try { ps = [...(navigator.getGamepads?.() || [])]; } catch { return; } // 使えない環境では何もしない
+    const p = ps.find(q => q?.connected && q.buttons.length > 9); if (!p) { if (padOn) { padOn = false; held.clear(); document.body.classList.remove('padon'); } return; }
+    if (!padOn) { padOn = true; held = new Set(p.buttons.flatMap((b, i) => b.pressed ? [i] : [])); document.body.classList.add('padon'); if (playing) tell('コントローラーがつながった。'); return; }
+    p.buttons.forEach((b, i) => { if (b.pressed && !held.has(i)) { held.add(i); padPress(i); } else if (!b.pressed) held.delete(i); });
+    // 斜めは2方向の同時押しなので、向きが 45ms 続いてから動く
+    const d = padDir(p); if (d !== stick) { if (d < 0 && !moved && stick >= 0) padMove(stick, !!p.buttons[7]?.pressed); stick = d; // 45ms 未満の素早い入力も拾う
+      stickAt = now; moved = false; repeat = true; }
+    if (d < 0 || now - stickAt < 45) return;
+    if (!moved) { moved = true; repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 320; }
+    else if (repeat && now >= nextAt) { repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 110; }
+  }
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') { if (!e.repeat) flipMute(); return; }
@@ -181,7 +225,7 @@
     if (e.key === 'Escape') { trip = null; if (aim) unaim(); else openBag(false); return; }
     if (inBag) {
       if (e.code === 'KeyI') return openBag(false);
-      if (/^Arrow/.test(e.key)) { const a = [...$('bag').querySelectorAll('button')].filter(b => b.offsetParent), i = a.indexOf(document.activeElement); a[(i + (/Up|Left/.test(e.key) ? -1 : 1) + a.length) % a.length]?.focus(); e.preventDefault(); }
+      if (/^Arrow/.test(e.key)) { step($('bag'), /Up|Left/.test(e.key) ? -1 : 1); e.preventDefault(); }
       return;
     }
     const d = KEY[e.code];
@@ -226,11 +270,11 @@
   function body(u, name, o, now, dt, X, Y) {
     const v = glide(u, o, dt); let x = v.x, y = v.y;
     for (const e of fx) if (e.t === 'lunge' && e.u === u && now > e.s) { const k = Math.sin(Math.min(1, (now - e.s) / e.d) * Math.PI) * .35; const D = DIRS[e.dir]; x += D[0] * k; y += D[1] * k; }
-    const bob = calm || o.sleep ? 0 : Math.sin(now / 260 + u) * T * .02, s = T * 1.08;
-    drawSprite(g, name, X(x) - T * .04, Y(y) - T * .18 + bob, s, v.f); return [X(x), Y(y)];
+    const bob = calm || o.sleep ? 0 : Math.sin(now / 260 + u) * T * .02, big = name === 'warden', s = T * (big ? 1.5 : 1.08);
+    drawSprite(g, name, X(x) - T * (big ? .25 : .04), Y(y) - T * (big ? .6 : .18) - (o.wind === 1 ? T * .12 : 0) + bob, s, v.f); return [X(x), Y(y)];
   }
   function frame(now) {
-    requestAnimationFrame(frame); if (!S || !vw || !playing && !dirty) return;
+    requestAnimationFrame(frame); if (S) pollPad(now); if (!S || !vw || !playing && !dirty) return;
     const dt = Math.min(60, now - last); if (dt < 15) return; last = now;
     if (trip && playing && now - (frame.t || 0) > 45) { frame.t = now; stepTrip(); }
     const wt = trip?.rest ? '止める' : canRest() ? '休む' : '足踏み'; if ($('bWait').textContent !== wt) $('bWait').textContent = wt;
@@ -252,6 +296,7 @@
     // 向いている方向
     if (aim) { g.fillStyle = 'rgba(216,53,42,.5)'; for (let d = 0; d < 8; d++) if (E.pass(S, p.x, p.y, d)) { g.beginPath(); g.arc(X(p.x + DIRS[d][0]) + T / 2, Y(p.y + DIRS[d][1]) + T / 2, T * .3, 0, 7); g.fill(); } }
     else { g.save(); g.translate(X(me.x) + T / 2, Y(me.y) + T / 2); g.rotate(p.dir * Math.PI / 4); g.fillStyle = '#d8352a'; g.beginPath(); g.moveTo(0, -T * .74); g.lineTo(T * .11, -T * .58); g.lineTo(-T * .11, -T * .58); g.fill(); g.restore(); }
+    for (const m of S.mons) if (m.wind === 1 && !m.sleep && vis[id(m.x, m.y)]) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (E.open(S, x, y)) { g.fillStyle = 'rgba(216,53,42,.42)'; g.fillRect(X(x) + 2, Y(y) + 2, T - 4, T - 4); } // 大振りの届く範囲
     const all = S.mons.filter(m => vis[id(m.x, m.y)]).map(m => ({ u: m.u, n: m.k, o: m })); all.push({ u: 0, n: 'hero', o: p }); all.sort((a, b) => a.o.y - b.o.y);
     for (const m of S.mons) if (!vis[id(m.x, m.y)]) view.delete(m.u);
     for (const a of all) {
@@ -306,7 +351,7 @@
   function cover(kind) {
     scene = kind; playing = false; trip = null; $('over').hidden = false; 
     $('neww').textContent = kind === 'start' ? '出発する' : 'もう一度出発する'; $('how').hidden = kind !== 'start';
-    { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。最深部の地下10階に眠る「宛先不明の小包」を回収してください。'; }
+    { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。最深部の地下10階で番人が守る「宛先不明の小包」を回収してください。'; }
     records(); $('over').scrollTop = 0; art(); $('neww').focus({ preventScroll: true });
   }
   function finish() {
