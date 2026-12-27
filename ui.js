@@ -33,7 +33,7 @@
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
     $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
-    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; bag(); shopBar();
+    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); shopBar();
   }
   const might = it => { const w = E.power(S, it); return !w ? '' : `${ITEMS[it.id].k === 'weapon' ? '攻' : '守'}${w.n}${it.eq ? '' : `(今より${w.diff > 0 ? '+' : ''}${w.diff})`}`; };
   function shopBar() { // 商品の上、または未払いがあるときだけ出す
@@ -49,8 +49,8 @@
     const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
     $('list').innerHTML = inv.map((it, i) => {
       const d = ITEMS[it.id], kn = E.known(S, it);
-      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq ? '<em>装備中</em>' : ''}</button>` +
-        (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[['use', it.eq ? '外す' : verb(d.k)], ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
+      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq || i === arrows() && !S.p.nobow ? '<em>装備中</em>' : ''}</button>` +
+        (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[['use', it.eq ? '外す' : verb(d.k)], ...(i === arrows() ? [['bow', S.p.nobow ? '装備' : '外す']] : []), ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
     }).join('');
     if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
   }
@@ -63,6 +63,7 @@
       sel = sel === i ? -1 : i; bag(); return;
     }
     const i = sel, a = b.dataset.a, k = ITEMS[S.p.inv[i].id].k;
+    if (a === 'bow') { S.p.nobow = S.p.nobow ? 0 : 1; tell(S.p.nobow ? '矢を外した。攻撃ボタンでは撃たない。' : '矢を装備した。離れた敵は攻撃ボタンで撃てる。'); save(); return; }
     if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); fire(a, i); return; }
     if (run(b.dataset.j ? { a, i, j: +b.dataset.j } : { a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
     openBag(false);
@@ -140,10 +141,23 @@
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
   $('sBuy').onclick = () => deal('buy'); $('sTake').onclick = () => deal('take'); $('sPay').onclick = () => deal('pay');
   const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
-  function shoot() {
-    if (blocked()) return; trip = null; unaim(); const i = S.p.inv.findIndex(t => t.id === 'arrow' && !t.debt);
-    if (i < 0) return tell(S.p.inv.some(t => t.id === 'arrow') ? '未払いの矢しかない。撃つならかばんから選ぼう。' : '木の矢を持っていない。'); fire('use', i);
+  const arrows = () => S.p.inv.findIndex(t => t.id === 'arrow' && !t.debt);
+  const near = L => L.sort((a, b) => !!a.m.sleep - !!b.m.sleep || E.dist(a.m, S.p) - E.dist(b.m, S.p) || a.m.hp - b.m.hp)[0]; // 起きている敵、近い敵の順
+  function shoot() { // 当たる敵がいれば最も近い敵へ。いなければ方向を選ぶ(暗い通路の奥へ撃つとき用)
+    if (blocked()) return; trip = null; unaim(); const i = arrows();
+    if (i < 0) return tell(S.p.inv.some(t => t.id === 'arrow') ? '未払いの矢しかない。撃つならかばんから選ぼう。' : '木の矢を持っていない。');
+    const t = !S.p.conf && near(E.targets(S, 10)); if (t) run({ a: 'use', i, d: t.d }); else fire('use', i);
   }
+  /* 攻撃ボタンが次に何をするか。隣の敵を殴る > 装備中の矢で撃つ > 正面を攻撃(わな調べ)
+     S.p.nobow が真なら矢を外している */
+  function plan() {
+    const p = S.p; if (p.conf) return { a: 'hit' };
+    const by = E.foes(S).map(m => ({ m, d: E.dirTo(p, m) })).filter(t => E.dist(t.m, p) === 1 && E.pass(S, p.x, p.y, t.d));
+    if (by.length) return { a: 'hit', d: (by.find(t => t.d === p.dir) || near(by)).d };
+    const i = p.nobow ? -1 : arrows(), t = i >= 0 && near(E.targets(S, 10));
+    return t ? { a: 'use', i, d: t.d } : { a: 'hit' };
+  }
+  function strike() { if (blocked()) return; trip = null; unaim(); run(plan()); }
 
   cv.onpointerdown = e => {
     if (blocked()) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - vw / 2) / T + cam.x + .5), y = Math.floor((e.clientY - r.top - vh / 2) / T + cam.y + .5), dx = x - S.p.x, dy = y - S.p.y;
@@ -155,6 +169,8 @@
     }
     if (!dx && !dy) { if (aim) return; if (x === S.stairs.x && y === S.stairs.y) stairs(); else act('wait'); return; }
     if (aim) return go((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 10) % 8);
+    const far = !S.p.nobow && !S.p.conf && Math.max(Math.abs(dx), Math.abs(dy)) > 1 && arrows() >= 0 && E.targets(S, 10).find(t => t.m.x === x && t.m.y === y);
+    if (far) { run({ a: 'use', i: arrows(), d: far.d }); return; } // 離れた敵をタップ = 撃つ
     if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) return go(E.dirTo(S.p, { x, y }));
     if (x >= 0 && y >= 0 && x < W && y < H && S.seen[id(x, y)]) travel(x, y);
   };
@@ -171,7 +187,7 @@
   { // 攻撃ボタン: 短押しで攻撃、長押しで矢を1本撃つ
     const b = $('bHit'); let t = 0, shot = false; const stop = () => clearTimeout(t);
     b.onpointerdown = () => { stop(); shot = false; t = setTimeout(() => { shot = true; shoot(); }, 400); };
-    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail || !shot) act('hit'); }; b.oncontextmenu = e => e.preventDefault();
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail || !shot) strike(); }; b.oncontextmenu = e => e.preventDefault();
   }
   $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
   const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
@@ -201,7 +217,7 @@
     if (on === 'back') { if (trip) trip = null; else if (aim) unaim(); else if (inBag) openBag(false); else rest(); return; }
     if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a=use]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
     const p = S.p;
-    if (on === 'ok') { if (aim) return; if (!$('sBuy').hidden && !$('shop').hidden) { if (!$('sBuy').disabled) deal('buy'); else tell('切手が足りない。'); } else if (!$('sPay').hidden && !$('shop').hidden && !$('sPay').disabled) deal('pay'); else if (p.x === S.stairs.x && p.y === S.stairs.y && !danger()) stairs(); else act('hit'); }
+    if (on === 'ok') { if (aim) return; if (!$('sBuy').hidden && !$('shop').hidden) { if (!$('sBuy').disabled) deal('buy'); else tell('切手が足りない。'); } else if (!$('sPay').hidden && !$('shop').hidden && !$('sPay').disabled) deal('pay'); else if (p.x === S.stairs.x && p.y === S.stairs.y && !danger()) stairs(); else strike(); }
     else if (on === 'explore') explore(); else if (on === 'wait') act('wait'); else if (on === 'shoot') shoot(); else if (on === 'stairs') stairs(); else if (on === 'mute') flipMute();
     else if (on === 'take') { if (!$('shop').hidden && !$('sTake').hidden) deal('take'); }
     else if (on === 'bag') { trip = null; unaim(); openBag(true); $('list').querySelector('button')?.focus(); }
@@ -238,7 +254,7 @@
     if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
     if (e.code === 'KeyI') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
     if (e.key === '.' || e.code === 'Numpad5') { if (!(e.repeat && danger())) act('wait'); return; }
-    if (e.key === ' ' && !e.repeat && !document.activeElement?.closest?.('button')) { e.preventDefault(); act('hit'); }
+    if (e.key === ' ' && !e.repeat && !document.activeElement?.closest?.('button')) { e.preventDefault(); strike(); }
   });
 
   /* ---- 描画 ---- */

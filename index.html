@@ -87,8 +87,8 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <div id="shop" hidden><span id="shopt"></span><button id="sBuy">買う</button><button id="sPay">払う</button><button id="sTake">手に取る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
-<div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 正面を攻撃・わな調べ　f: 矢を撃つ<br>r : 休む(HP満タンまで)　. : 足踏み　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る　m: 音の切り替え</div>
-<div id="padkeys">A: 攻撃・決定　B: 休む・戻る　X: かばん　Y: 探索　R: 矢　ZL: 階段へ<span class="pc"><br>スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ　L: 足踏み<br>Aは階段では下りる、店では買う・払う<br>+: 店の商品を手に取る　-: 音の切り替え</span></div>
+<div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 攻撃(離れた敵は矢)・わな調べ　f: 矢を撃つ<br>r : 休む(HP満タンまで)　. : 足踏み　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る　m: 音の切り替え</div>
+<div id="padkeys">A: 攻撃(離れた敵は矢)・決定　B: 休む・戻る　X: かばん　Y: 探索　R: 矢　ZL: 階段へ<span class="pc"><br>スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ　L: 足踏み<br>Aは階段では下りる、店では買う・払う<br>+: 店の商品を手に取る　-: 音の切り替え</span></div>
 <div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃<small>長押しで矢</small></button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
@@ -99,7 +99,8 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <li>方向ボタンは、敵がいなければ1回で曲がり角や部屋の入口まで走ります。1マスだけ動くときは、隣のマスをタップします。</li>
 <li>画面や右上の地図をタップすると、その場所まで歩きます。敵に向かって進むと攻撃します。</li>
 <li>「休む」を押すと、HPが満タンになるまで足踏みを続けます。敵が見えると止まります。起きた敵が見える間と満タンのときは、1ターン待つ「足踏み」に変わります。</li>
-<li>矢、杖、投げる道具は、一直線上の当たる敵が1体だけなら自動でねらいます。それ以外は方向を選びます。「攻撃」の長押しで、かばんを開かずに木の矢を撃てます。</li>
+<li>矢、杖、投げる道具は、一直線上の当たる敵が1体だけなら自動でねらいます。それ以外は方向を選びます。</li>
+<li>矢は最初から装備しています。「攻撃」を押すと、隣の敵は殴り、一直線上の離れた敵は矢で撃ちます(ボタンが「撃つ」に変わります)。離れた敵をタップしても撃てます。矢を節約したいときは、かばんで矢を外してください。</li>
 <li>草、手紙、杖、壺は使うまで正体がわかりません。種類と名前の組み合わせは毎回変わります。</li>
 <li>あやしい草は、飲まずに敵へ投げるのも手です。</li>
 <li>壺は、かばんの「入れる」で道具をしまいます。保存の壺だけは後で取り出せます。ほかの壺の中身は、投げて割ると出てきます。</li>
