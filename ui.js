@@ -253,9 +253,9 @@
     const d = KEY[e.code];
     if (d != null) { e.preventDefault(); if (e.repeat && danger()) return; e.shiftKey ? !e.repeat && dash(d) : go(d); return; }
     if (e.key === '>' || e.code === 'KeyA') { if (!e.repeat) stairs(); return; }
-    if (e.code === 'KeyO' || e.code === 'KeyF') { if (!e.repeat) explore(); return; }
+    if (e.code === 'KeyO' || e.code === 'KeyD') { if (!e.repeat) explore(); return; }
     if (e.code === 'KeyR') { if (!e.repeat) rest(); return; }
-    if (e.code === 'KeyD') { if (!e.repeat) strike(); return; }
+    if (e.code === 'KeyF') { if (!e.repeat) strike(); return; }
     if (e.code === 'KeyE') { if (!e.repeat) shoot(); return; }
     if (e.code === 'KeyT' && !e.repeat || e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
     if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
