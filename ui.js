@@ -115,7 +115,7 @@
     const p = S.p, r = E.explore(S);
     if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : S.floor === E.GOAL ? (S.mons.some(m => m.k === 'warden') ? 'この階は探索しつくした。小包は番人が持っている。' : 'この階は探索しつくした。') : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
     const met = S.shop?.met, food = p.food, fl = S.floor; t.first = false;
-    if (!run({ a: 'move', d: r.d }) || p.conf || S.floor !== fl || S.shop?.met !== met || p.food !== food && (p.food === 20 || !p.food)) { trip = null; return; }
+    if (!run({ a: 'move', d: r.d, auto: 1 }) || p.conf || S.floor !== fl || S.shop?.met !== met || p.food !== food && (p.food === 20 || !p.food)) { trip = null; return; }
     if (E.foes(S).some(m => !t.saw.has(m.u))) trip = null; // 眠っている敵でも、初めて見たら止まる
   }
   function stepTrip() {
@@ -135,7 +135,7 @@
     const x = p.x + DIRS[d][0], y = p.y + DIRS[d][1], tr = E.trapAt(S, x, y);
     if (E.monAt(S, x, y) && !(t.first && t.d == null) || tr && tr.seen) { trip = null; return; }
     t.first = false; const n = p.inv.length;
-    if (!run({ a: 'move', d }) || p.conf || t.d != null && (p.inv.length !== n || S.ev.some(e => e.t === 'got'))) trip = null;
+    if (!run({ a: 'move', d, auto: t.d == null && (x !== t.x || y !== t.y) }) || p.conf || t.d != null && (p.inv.length !== n || S.ev.some(e => e.t === 'got'))) trip = null;
   }
   const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包は番人が持っている。' : '階段はまだ見つけていない。' }); sync(); } };
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };

@@ -342,11 +342,11 @@
     }
     return null;
   }
-  function place(S, x, y, it) { // 近い空き床に落とす
+  function place(S, x, y, it, left) { // 近い空き床に落とす。left: 自分で手放した物(自動探索は拾わない)
     for (let r = 0; r < 4; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
       if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
       const X = x + i, Y = y + j;
-      if (open(S, X, Y) && !itemAt(S, X, Y) && !(S.stairs.x === X && S.stairs.y === Y) && !trapAt(S, X, Y)) { S.items.push({ x: X, y: Y, it }); return true; }
+      if (open(S, X, Y) && !itemAt(S, X, Y) && !(S.stairs.x === X && S.stairs.y === Y) && !trapAt(S, X, Y)) { S.items.push(left ? { x: X, y: Y, it, left: 1 } : { x: X, y: Y, it }); return true; }
     }
     return false;
   }
@@ -475,16 +475,17 @@
     }
     if (m && calm(S, m) && k === 'arrow') { charge(S, it); hit(S, m, 1); return; }
     if (!S.shop || roomOf(S, x, y) !== S.shop.room) charge(S, it); // 店の外へ投げた商品は買い取り扱い
-    if (!m) { if (!place(S, x, y, it)) { charge(S, it); say(S, `${itemName(S, all)}は消えてしまった。`); } return; }
-    if (rnd(S) < .1) { say(S, `${MONS[m.k].name}にかわされた。`); if (!place(S, x, y, it)) charge(S, it); return; }
+    const left = k !== 'arrow'; // 外れた矢は撃ち直すので、探索で回収する
+    if (!m) { if (!place(S, x, y, it, left)) { charge(S, it); say(S, `${itemName(S, all)}は消えてしまった。`); } return; }
+    if (rnd(S) < .1) { say(S, `${MONS[m.k].name}にかわされた。`); if (!place(S, x, y, it, left)) charge(S, it); return; }
     charge(S, it);
     if (k === 'herb') splash(S, it, m);
     else if (k === 'arrow') hit(S, m, hurt(S, 6 + S.p.lv * .8 + S.p.str * .5, MONS[m.k].def));
     else if (k === 'weapon') hit(S, m, hurt(S, 3 + ITEMS[it.id].v + it.plus, MONS[m.k].def));
     else hit(S, m, 1);
   }
-  function pickUp(S, take) {
-    const o = itemAt(S, S.p.x, S.p.y); if (!o) return;
+  function pickUp(S, take, auto) {
+    const o = itemAt(S, S.p.x, S.p.y); if (!o || auto && (o.left || o.set)) return; // 自動で歩いている間は、手放した物をまたぐ
     if (o.it.id === 'stamp') { S.p.gold += o.it.n; S.items = S.items.filter(q => q !== o); say(S, `${itemName(S, o.it)}を拾った。`); S.ev.push({ t: 'got' }); return; }
     if (o.it.debt && !take) { say(S, `${itemName(S, o.it)}、切手${o.it.debt}枚。`); return; } // 商品は勝手に拾わない
     if (o.it.id === 'parcel') { S.items = S.items.filter(q => q !== o); S.over = 'clear'; S.cause = '小包を回収した'; say(S, '「宛先不明の小包」を回収した!', 'good'); return; }
@@ -610,13 +611,13 @@
     world(S);
     for (let g = 0; p.sleep > 0 && !S.over && g < 40; g++) { p.sleep--; world(S); if (!p.sleep) say(S, '目が覚めた。'); }
   }
-  function arrive(S) {
+  function arrive(S, auto) {
     const p = S.p;
     if (roomOf(S, p.x, p.y) === S.house && S.house >= 0) { const h = S.house; S.house = -1; say(S, '魔物の巣だ!', 'bad'); S.ev.push({ t: 'house' }); S.mons.filter(m => roomOf(S, m.x, m.y) === h).forEach(m => m.sleep = ri(S, 1, 4)); }
     const w = S.mons.find(m => m.k === 'warden' && m.sleep > 100);
     if (w && roomOf(S, p.x, p.y) === roomOf(S, w.x, w.y)) { w.sleep = 0; w.cd = 2; say(S, '「宛先のない荷物は、渡せない」小包の番人が動き出した!', 'bad'); S.ev.push({ t: 'house' }); }
     if (S.shop && !S.shop.met && roomOf(S, p.x, p.y) === S.shop.room) { S.shop.met = 1; say(S, S.shop.mad ? '荒らされた店だ。' : '「いらっしゃい!」切手で買い物ができる。', 'good'); }
-    pickUp(S); if (S.over) return;
+    pickUp(S, false, auto); if (S.over) return;
     if (S.stairs.x === p.x && S.stairs.y === p.y) say(S, '下り階段がある。');
     const t = trapAt(S, p.x, p.y); if (t && spring(S, t) === 'moved') return 'moved';
   }
@@ -640,7 +641,7 @@
         const mk = monAt(S, x, y);
         if (mk && calm(S, mk) && !p.conf) { say(S, mk.sleep ? '店主は眠っている。' : unpaid(S) ? `「お代は切手${unpaid(S)}枚だよ」` : '「ゆっくり見ていってね」'); return false; }
         if (mk) return act2hit(S, d);
-        p.x = x; p.y = y; if (arrive(S) === 'moved') { look(S); return true; }
+        p.x = x; p.y = y; if (arrive(S, o.auto) === 'moved') { look(S); return true; }
         break;
       }
       case 'hit': return act2hit(S, d == null ? p.dir : d);
@@ -716,7 +717,7 @@
     for (const m of S.mons) if (v[id(m.x, m.y)]) no.add(id(m.x, m.y));
     const goals = new Map(), full = p.inv.length >= BAG;
     for (const o of S.items) {
-      const k = o.it.id; if (!S.seen[id(o.x, o.y)] || o.it.debt || o.set) continue;
+      const k = o.it.id; if (!S.seen[id(o.x, o.y)] || o.it.debt || o.set || o.left) continue;
       if (!full || k === 'stamp' || k === 'parcel' || k === 'arrow' && p.inv.some(i => i.id === 'arrow' && !i.debt)) goals.set(id(o.x, o.y), 'item');
     }
     for (let i = 0; i < W * H; i++) if (S.seen[i] && S.map[i] && !goals.has(i)) for (const [dx, dy] of DIRS) {
