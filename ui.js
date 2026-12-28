@@ -191,6 +191,7 @@
   }
   $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
   const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
+  const RING = { KeyW: 0, KeyE: 1, KeyD: 2, KeyC: 3, KeyX: 4, KeyZ: 5, KeyA: 6, KeyQ: 7 }; // S を囲む8キー。Shift と同時なら移動、方向選択中はそのまま方向
   function step(box, n) { const a = [...box.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled), i = a.indexOf(document.activeElement); a[i < 0 ? 0 : (i + n + a.length) % a.length]?.focus(); }
 
   /* ---- コントローラー ----
@@ -234,6 +235,8 @@
     if (!moved) { moved = true; repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 320; }
     else if (repeat && now >= nextAt) { repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 110; }
   }
+  // かばんをマウスで操作した後も、左手のキーを探索や攻撃に使えるようにする(キーで開いたときだけ、かばん用のキーになる)
+  addEventListener('click', e => { if (e.detail && document.activeElement?.closest?.('#bag')) document.activeElement.blur(); });
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') { if (!e.repeat) flipMute(); return; }
@@ -241,17 +244,20 @@
     if (e.key === 'Escape') { trip = null; if (aim) unaim(); else openBag(false); return; }
     if (inBag) {
       if (e.code === 'KeyI' || e.code === 'KeyQ') { e.preventDefault(); document.activeElement.blur(); return openBag(false); }
-      if (/^Arrow/.test(e.key)) { step($('bag'), /Up|Left/.test(e.key) ? -1 : 1); e.preventDefault(); }
+      if (/^Arrow/.test(e.key) || e.code === 'KeyW' || e.code === 'KeyS') { step($('bag'), /Up|Left/.test(e.key) || e.code === 'KeyW' ? -1 : 1); e.preventDefault(); }
+      if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); document.activeElement.click(); if (sel >= 0 && !document.activeElement?.closest?.('.more')) $('list').querySelector('.more button')?.focus(); }
       return;
     }
+    const w = RING[e.code];
+    if (w != null && (aim || e.shiftKey)) { e.preventDefault(); if (aim) { if (!e.repeat) go(w); } else if (!trip && !(e.repeat && danger())) pad(w); return; }
     const d = KEY[e.code];
     if (d != null) { e.preventDefault(); if (e.repeat && danger()) return; e.shiftKey ? !e.repeat && dash(d) : go(d); return; }
-    if (e.key === '>' || e.code === 'KeyD') { if (!e.repeat) stairs(); return; }
-    if (e.code === 'KeyO' || e.code === 'KeyE') { if (!e.repeat) explore(); return; }
+    if (e.key === '>' || e.code === 'KeyA') { if (!e.repeat) stairs(); return; }
+    if (e.code === 'KeyO' || e.code === 'KeyF') { if (!e.repeat) explore(); return; }
     if (e.code === 'KeyR') { if (!e.repeat) rest(); return; }
-    if (e.code === 'KeyA') { if (!e.repeat) strike(); return; }
-    if (e.code === 'KeyF') { if (!e.repeat) shoot(); return; }
-    if (e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
+    if (e.code === 'KeyD') { if (!e.repeat) strike(); return; }
+    if (e.code === 'KeyE') { if (!e.repeat) shoot(); return; }
+    if (e.code === 'KeyT' && !e.repeat || e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
     if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
     if (e.code === 'KeyI' || e.code === 'KeyQ') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
     if (e.key === '.' || e.code === 'Numpad5' || e.code === 'KeyS') { if (!(e.repeat && danger())) act('wait'); return; }
