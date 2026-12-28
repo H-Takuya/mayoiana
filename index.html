@@ -72,6 +72,8 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 @media(max-width:899px),(max-height:500px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}}
 @media(min-width:900px) and (min-height:501px){#app{grid-template-columns:minmax(0,1fr) 320px}header{grid-column:1/-1}#bag{grid-area:2/2/4/3}#close,#bBag{display:none}#keys{display:block;color:#cfe5e2;font-size:14px;flex:1}}
 @media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:40px}}
+/* マウスのある画面では、ボタンにキー名を出す */
+@media(hover:hover) and (pointer:fine){body:not(.padon) [data-k]{position:relative}body:not(.padon) #acts [data-k]::after{content:attr(data-k);position:absolute;top:3px;right:6px;font-size:11px;line-height:1.2;font-weight:700;opacity:.8}body:not(.padon) #shop [data-k]::after{content:" " attr(data-k);font-size:11px;opacity:.8}}
 @media(max-width:899px),(max-height:500px){.padon #padkeys .pc{display:none}.padon #pad{padding-block:8px}}
 /* スマホ横向き: 操作を左右に分け、盤面を縦いっぱいに使う */
 @media(max-height:500px) and (orientation:landscape){
@@ -84,12 +86,12 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span><button id="snd" aria-pressed="true">音あり</button></header>
 <main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol>
 <div id="aim" hidden><span id="aimt"></span><button id="aimx">やめる</button></div>
-<div id="shop" hidden><span id="shopt"></span><button id="sBuy">買う</button><button id="sPay">払う</button><button id="sTake">手に取る</button></div></main>
+<div id="shop" hidden><span id="shopt"></span><button id="sBuy" data-k="Enter">買う</button><button id="sPay" data-k="Enter">払う</button><button id="sTake" data-k="G">手に取る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
-<div id="keys">o : 探索(自動で歩く)　矢印 / テンキー / hjklyubn: 移動・攻撃<br>Shift+方向: 走る　Space: 攻撃(離れた敵は矢)　a: 殴るだけ　f: 矢を撃つ<br>r : 休む(HP満タンまで)　. : 足踏み　&gt; : 階段へ / 下りる<br>i : かばん(↑↓とEnterで選ぶ)　Esc: 戻る　店では Enter: 買う・払う　g: 手に取る　m: 音の切り替え</div>
+<div id="keys">矢印 / テンキー: 移動・攻撃　Shift+矢印: 走る<br>A: 攻撃(離れた敵は矢)　F: 矢を撃つ<br>E: 探索　D: 階段へ / 下りる　S: 足踏み　R: HP満タンまで休む<br>Q: かばん(↑↓とEnterで選ぶ)　Esc: 戻る　M: 音<br>Space: 選んでいるボタンを押す(なければ攻撃)<br>店では Enter: 買う・払う　G: 手に取る</div>
 <div id="padkeys">A: 攻撃(離れた敵は矢)・決定　B: 休む・戻る　X: かばん　Y: 探索　R: 矢　ZL: 階段へ<span class="pc"><br>スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ　L: 足踏み<br>Aは階段では下りる、店では買う・払う<br>+: 店の商品を手に取る　-: 音の切り替え</span></div>
-<div id="acts"><button id="bEx">探索</button><button id="bBag">かばん</button><button id="bHit">攻撃<small>長押しで矢</small></button><button id="bWait">足踏み</button><button id="bSt">階段へ</button></div></nav>
+<div id="acts"><button id="bEx" data-k="E">探索</button><button id="bBag" data-k="Q">かばん</button><button id="bHit" data-k="A">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="D">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
 <h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><div id="go"><button id="neww">出発する</button></div>
