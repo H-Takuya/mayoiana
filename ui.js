@@ -150,14 +150,14 @@
   }
   /* 攻撃ボタンが次に何をするか。隣の敵を殴る > 装備中の矢で撃つ > 正面を攻撃(わな調べ)
      S.p.nobow が真なら矢を外している */
-  function plan() {
+  function plan(melee) { // melee: 矢を使わず殴るだけ
     const p = S.p; if (p.conf) return { a: 'hit' };
     const by = E.foes(S).map(m => ({ m, d: E.dirTo(p, m) })).filter(t => E.dist(t.m, p) === 1 && E.pass(S, p.x, p.y, t.d));
     if (by.length) return { a: 'hit', d: (by.find(t => t.d === p.dir) || near(by)).d };
-    const i = p.nobow ? -1 : arrows(), t = i >= 0 && near(E.targets(S, 10));
+    const i = melee || p.nobow ? -1 : arrows(), t = i >= 0 && near(E.targets(S, 10));
     return t ? { a: 'use', i, d: t.d } : { a: 'hit' };
   }
-  function strike() { if (blocked()) return; trip = null; unaim(); run(plan()); }
+  function strike(melee) { if (blocked()) return; trip = null; unaim(); run(plan(melee)); }
 
   cv.onpointerdown = e => {
     if (blocked()) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - vw / 2) / T + cam.x + .5), y = Math.floor((e.clientY - r.top - vh / 2) / T + cam.y + .5), dx = x - S.p.x, dy = y - S.p.y;
@@ -234,6 +234,8 @@
     if (!moved) { moved = true; repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 320; }
     else if (repeat && now >= nextAt) { repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 110; }
   }
+  // マウスで押したボタンに焦点が残ると、次の Space がそのボタンを押してしまう
+  addEventListener('click', e => { if (e.detail) e.target.closest?.('#pad button, header button, #shop button')?.blur(); });
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') { if (!e.repeat) flipMute(); return; }
@@ -249,12 +251,13 @@
     if (e.key === '>') return stairs();
     if (e.code === 'KeyO') { if (!e.repeat) explore(); return; }
     if (e.code === 'KeyR') { if (!e.repeat) rest(); return; }
+    if (e.code === 'KeyA') { if (!e.repeat) strike(true); return; }
     if (e.code === 'KeyF') { if (!e.repeat) shoot(); return; }
     if (e.key === 'Enter' && !document.activeElement?.closest?.('button')) { const b = [$('sBuy'), $('sPay')].find(b => b.offsetParent && !b.disabled); if (b) { e.preventDefault(); b.click(); } return; }
     if (e.code === 'KeyG') return $('sTake').offsetParent && deal('take');
     if (e.code === 'KeyI') { e.preventDefault(); openBag(true); $('list').querySelector('button')?.focus(); return; }
     if (e.key === '.' || e.code === 'Numpad5') { if (!(e.repeat && danger())) act('wait'); return; }
-    if (e.key === ' ' && !e.repeat && !document.activeElement?.closest?.('button')) { e.preventDefault(); strike(); }
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) strike(); } // どのボタンが選ばれていても攻撃。ボタンは Enter で押す
   });
 
   /* ---- 描画 ---- */
