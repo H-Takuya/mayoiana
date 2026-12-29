@@ -22,6 +22,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #st{font-size:14px;margin-right:52px}
 #snd{position:absolute;right:0;bottom:0;min-width:64px;height:44px;padding:0 6px;border:solid transparent;border-width:8px 6px;border-radius:14px;background:var(--redd);background-clip:padding-box;font-size:14px}
 #stage{position:relative;overflow:hidden}
+#cv{touch-action:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer}
 #log{position:absolute;left:0;right:0;bottom:0;margin:0;padding:22px 16px 10px;list-style:none;color:#fff;font-size:15px;line-height:1.45;pointer-events:none;background:linear-gradient(transparent,rgba(11,38,40,.88) 30%);text-shadow:0 1px 2px #000}
 #log .old{opacity:.6}#log .good{color:var(--good)}#log .bad{color:var(--bad)}
@@ -41,6 +42,11 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #acts #bEx{grid-column:1/-1;background:#ffd66b;color:var(--ink)}#acts #bEx:active{background:#ffe9a8}
 #acts #bHit{background:var(--red);line-height:1.2}#bHit small{display:block;font-size:12px}
 #keys{display:none}
+#slots,#opts{display:none}
+#slots button{background:#22585b;color:#fff;border-radius:10px;min-height:54px;padding:3px 4px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;line-height:1.25;overflow:hidden}#slots button:active{background:#3a7f80}
+#slots i{display:flex;align-items:center;justify-content:center;gap:3px;font-style:normal}#slots svg{width:24px;height:24px;flex:none}#slots small{font-size:12px;white-space:nowrap}#slots span{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#slots b{display:block;font-size:20px;line-height:1.1}
+#slots .none{background:none;box-shadow:inset 0 0 0 2px #2f6a6d;color:#a9c9c7}#slots .none svg{opacity:.4}
+.it:disabled{opacity:.35;cursor:default}
 #bag{background:var(--paper);display:flex;flex-direction:column}
 #bag h2{font:400 19px/1.2 "Dela Gothic One",sans-serif;margin:0;padding:14px 16px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 #bag h2 small{font:800 14px "M PLUS Rounded 1c",sans-serif}
@@ -53,7 +59,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #list small{font-size:13px;font-weight:500;color:#5d5140;white-space:nowrap}
 #padkeys{display:none}.padon #keys{display:none}.padon #padkeys{display:block;color:#cfe5e2;font-size:14px;flex:1}
 .padon #bag button:focus,.padon #go button:focus{outline:3px solid #0a7f8c;outline-offset:2px}
-@media(max-width:899px),(max-height:500px){.padon #dirs,.padon #acts{display:none}}
+@media(max-width:899px),(max-height:500px){.padon #dirs,.padon #acts,.padon #slots{display:none!important}}
 .un{color:#7a3b12}
 .more{padding:2px 8px 12px 46px}.more p{margin:0 0 8px;font-size:15px}
 .more div{display:flex;flex-wrap:wrap;gap:6px}.more button{background:var(--ink);color:#fff;border-radius:8px;min-height:44px;padding:0 16px}.more button:first-child{background:var(--red)}
@@ -72,13 +78,24 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 @media(max-width:899px),(max-height:500px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}}
 @media(min-width:900px) and (min-height:501px){#app{grid-template-columns:minmax(0,1fr) 320px}header{grid-column:1/-1}#bag{grid-area:2/2/4/3}#close,#bBag{display:none}#keys{display:block;color:#cfe5e2;font-size:14px;flex:1}}
 @media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:40px}}
+/* スマホ: 親指の届く下端に、よく使うボタンを大きく並べる。方向ボタンは普段は出さない(盤面を払って動く) */
+@media(max-width:899px),(max-height:500px){
+body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;padding:6px 16px 0}#opts button{background:none;text-decoration:underline;font-size:14px;min-height:44px;padding:0}#reset{margin-top:0}
+#pad{flex-wrap:wrap;gap:8px;padding:8px 10px max(12px,env(safe-area-inset-bottom))}
+#slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex:1 1 100%}
+#acts{max-width:none;grid-template-columns:3fr 3fr 4fr 5fr}#acts button{min-height:66px}#acts #bEx{grid-column:auto;order:3;font-size:18px}#acts #bHit{order:4;font-size:18px}#acts #bSt{order:1}#acts #bWait{order:2}
+.dirs #slots{order:-1}.dirs #acts{grid-template-columns:2fr 3fr}
+.flip #slots,.flip #acts{direction:rtl}.flip #slots button,.flip #acts button{direction:ltr}.flip #pad{flex-direction:row-reverse}}
 /* マウスのある画面では、ボタンにキー名を出す */
 @media(hover:hover) and (pointer:fine){body:not(.padon) [data-k]{position:relative}body:not(.padon) #acts [data-k]::after{content:attr(data-k);position:absolute;top:3px;right:6px;font-size:11px;line-height:1.2;font-weight:700;opacity:.8}body:not(.padon) #shop [data-k]::after{content:" " attr(data-k);font-size:11px;opacity:.8}}
 @media(max-width:899px),(max-height:500px){.padon #padkeys .pc{display:none}.padon #pad{padding-block:8px}}
 /* スマホ横向き: 操作を左右に分け、盤面を縦いっぱいに使う */
 @media(max-height:500px) and (orientation:landscape){
 #app{grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto}header{grid-column:1/-1;padding-block:4px}#stage{grid-area:2/2}#pad{display:contents}
-#dirs,#acts{background:var(--rock);align-content:center;padding:8px 10px}#dirs{grid-area:2/1;grid-auto-rows:52px}#acts{grid-area:2/3;grid-template-columns:112px;gap:6px;max-width:none}
+#dirs,#acts{background:var(--rock);align-content:center;padding:8px 10px}#dirs{grid-area:2/1;grid-auto-rows:52px}#acts{grid-area:2/3;grid-template-columns:112px;gap:6px;max-width:none}#acts button,#acts #bEx,#acts #bHit{min-height:44px;font-size:16px}#acts #bSt{order:4}#acts #bWait{order:3}#acts #bEx{order:1}#acts #bHit{order:2}
+#slots{grid-area:2/1;grid-template-columns:100px;background:var(--rock);align-content:center;padding:8px 10px;gap:6px}#slots button{min-height:52px}#slots #bBag{min-height:44px}
+.dirs #app{grid-template-columns:auto auto minmax(0,1fr) auto}.dirs #slots{grid-area:2/2;padding-left:0}.dirs #stage{grid-area:2/3}.dirs #acts{grid-area:2/4;grid-template-columns:112px}
+
 #padkeys{grid-area:3/1/4/-1;background:var(--rock);padding:6px 16px}#bag{inset:0 0 0 auto;width:min(420px,100%);border-radius:0}
 #over{grid-template:minmax(0,1fr)/minmax(0,2fr) minmax(0,3fr);overflow:hidden}#card{overflow:auto;padding:18px 20px}#card h1{font-size:30px}}
 </style></head><body>
@@ -87,18 +104,20 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 <main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol>
 <div id="aim" hidden><span id="aimt"></span><button id="aimx">やめる</button></div>
 <div id="shop" hidden><span id="shopt"></span><button id="sBuy" data-k="T">買う</button><button id="sPay" data-k="T">払う</button><button id="sTake" data-k="G">手に取る</button></div></main>
-<aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><button id="reset">最初からやり直す</button></aside>
+<aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><div id="opts"><button id="oDirs"></button><button id="oFlip"></button></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
 <div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 下りる<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
 <div id="padkeys">A: 攻撃(離れた敵は矢)・決定　B: 休む・戻る　X: かばん　Y: 探索　R: 矢　ZL: 階段へ<span class="pc"><br>スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ　L: 足踏み<br>Aは階段では下りる、店では買う・払う<br>+: 店の商品を手に取る　-: 音の切り替え</span></div>
-<div id="acts"><button id="bEx" data-k="D">探索</button><button id="bBag" data-k="Q">かばん</button><button id="bHit" data-k="F">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="A">階段へ</button></div></nav>
+<div id="slots"><button data-q="0"></button><button data-q="1"></button><button data-q="2"></button><button id="bBag" data-k="Q">かばん</button></div>
+<div id="acts"><button id="bEx" data-k="D">探索</button><button id="bHit" data-k="F">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="A">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
 <h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><div id="go"><button id="neww">出発する</button></div>
 <details id="how"><summary>遊び方</summary><ul>
 <li>自分が1回動くと、敵も1回動きます。考える時間は無制限です。</li>
 <li>「探索」を押すと、未踏の場所と道具を自動で回り、最後は階段まで歩きます。敵が見えると止まります。自分で投げた物や置いた物は拾いません(外れた矢は拾います)。拾い直すときは、その場所をクリックするか歩いて乗ってください。</li>
-<li>方向ボタンは、敵がいなければ1回で曲がり角や部屋の入口まで走ります。1マスだけ動くときは、隣のマスをタップします。</li>
+<li>スマホでは、盤面を指で払うとその方向へ動きます。敵がいなければ曲がり角や部屋の入口まで走ります。1マスだけ動くときは、隣のマスをタップします。方向ボタンは、かばんの下の「方向ボタンを出す」で表示できます。</li>
+<li>「+」の枠には、よく使う草、手紙、杖、パンを3つまで入れておけます。1回押すと使い、長押しで入れ替えます。どく草など飲むと損な草は、正体がわかった後は投げます。</li>
 <li>画面や右上の地図をタップすると、その場所まで歩きます。敵に向かって進むと攻撃します。</li>
 <li>「休む」を押すと、HPが満タンになるまで足踏みを続けます。敵が見えると止まります。起きた敵が見える間と満タンのときは、1ターン待つ「足踏み」に変わります。</li>
 <li>矢、杖、投げる道具は、一直線上の当たる敵が1体だけなら自動でねらいます。それ以外は方向を選びます。</li>

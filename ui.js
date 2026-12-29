@@ -3,7 +3,7 @@
   const E = window.Engine, { W, H, DIRS, ITEMS, MONS, id } = E, $ = i => document.getElementById(i);
   const cv = $('cv'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const store = { get(k) { try { return JSON.parse(localStorage.getItem('mayoiana.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('mayoiana.' + k) : localStorage.setItem('mayoiana.' + k, JSON.stringify(v)); } catch { } } };
-  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
+  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
 
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
@@ -33,7 +33,7 @@
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
     $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
-    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); shopBar();
+    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); slots(); shopBar();
   }
   const might = it => { const w = E.power(S, it); return !w ? '' : `${ITEMS[it.id].k === 'weapon' ? '攻' : '守'}${w.n}${it.eq ? '' : `(今より${w.diff > 0 ? '+' : ''}${w.diff})`}`; };
   function shopBar() { // 商品の上、または未払いがあるときだけ出す
@@ -44,29 +44,52 @@
   const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる', pot: '入れる' })[k];
   const potPick = () => pickFor >= 0 && ITEMS[S.p.inv[pickFor]?.id]?.k === 'pot';
   function bag() {
-    const inv = S.p.inv; $('cnt').textContent = potPick() ? '入れる物を選ぶ' : pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
+    const inv = S.p.inv; $('cnt').textContent = slotFor >= 0 ? '枠に入れる道具を選ぶ' : potPick() ? '入れる物を選ぶ' : pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
     $('bag').classList.toggle('pick', potPick()); $('close').textContent = potPick() ? 'やめる' : '閉じる';
     const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
     $('list').innerHTML = inv.map((it, i) => {
       const d = ITEMS[it.id], kn = E.known(S, it);
-      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}">${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq || i === arrows() && !S.p.nobow ? '<em>装備中</em>' : ''}</button>` +
+      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}"${slotFor >= 0 && !canSlot(it) ? ' disabled' : ''}>${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq || i === arrows() && !S.p.nobow ? '<em>装備中</em>' : ''}</button>` +
         (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[['use', it.eq ? '外す' : verb(d.k)], ...(i === arrows() ? [['bow', S.p.nobow ? '装備' : '外す']] : []), ['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く'], ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
     }).join('');
     if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
   }
-  const openBag = v => { $('bag').classList.toggle('open', v); if (!v && potPick()) pickFor = -1; if (!v && pickFor >= 0) { const i = pickFor; pickFor = -1; run({ a: 'use', i, j: i }); } if (!v) { sel = -1; bag(); document.activeElement?.blur(); } };
+  const openBag = v => { $('bag').classList.toggle('open', v); if (!v) slotFor = -1; if (!v && potPick()) pickFor = -1; if (!v && pickFor >= 0) { const i = pickFor; pickFor = -1; run({ a: 'use', i, j: i }); } if (!v) { sel = -1; bag(); document.activeElement?.blur(); } };
+  /* ---- 道具の枠(スマホ) ----
+     S.p.quick に道具の種類を3つまで覚える。1回の冒険ごとに空から始める(次の冒険へ持ち越すと、名前の組み合わせから正体がわかってしまう) */
+  const canSlot = it => ['herb', 'letter', 'staff', 'food'].includes(ITEMS[it.id].k);
+  // 飲むと損な草は投げる。立入禁止の手紙は置く。正体がわかるまでは普通に使う
+  const slotAct = it => !E.known(S, it) ? 'use' : ['poison', 'sleepy', 'dizzy'].includes(it.id) ? 'throw' : it.id === 'ward' ? 'drop' : 'use';
+  const slotItem = n => { const L = S.p.inv.filter(t => t.id === S.p.quick?.[n] && !t.debt && !(ITEMS[t.id].k === 'staff' && E.known(S, t) && t.n < 1)); return L[0]; };
+  function slots() {
+    $('slots').querySelectorAll('[data-q]').forEach((b, n) => {
+      const k = S.p.quick?.[n], it = slotItem(n); b.classList.toggle('none', !it);
+      if (!k) { b.innerHTML = '<b>+</b><span>道具の枠</span>'; b.setAttribute('aria-label', `道具の枠${n + 1}。空き`); return; }
+      const c = S.p.inv.filter(t => t.id === k && !t.debt).length, name = it ? E.itemName(S, it) : E.known(S, { id: k }) ? ITEMS[k].name : S.fake[k];
+      const what = it ? { use: verb(ITEMS[k].k), throw: '投げる', drop: '置く' }[slotAct(it)] + (c > 1 ? ` ×${c}` : '') : 'なし';
+      b.innerHTML = `<i>${svgSprite(ITEMS[k].k)}<small>${what}</small></i><span>${name}</span>`; b.setAttribute('aria-label', `${name} ${what}`);
+    });
+  }
+  function choose(n) { if (blocked()) return; trip = null; unaim(); if (!S.p.inv.some(canSlot)) return tell('枠に入れられる道具がない。草、手紙、杖、パンを入れられる。'); openBag(true); slotFor = n; sel = -1; bag(); }
+  function quick(n) { if (blocked()) return; const it = slotItem(n); if (!it) return choose(n); trip = null; unaim(); spend(slotAct(it), S.p.inv.indexOf(it)); }
+  function spend(a, i) { // 使う・投げる・置く。方向や対象が要るときは続けて聞く
+    const k = ITEMS[S.p.inv[i].id].k;
+    if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); fire(a, i); return; }
+    if (run({ a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
+    openBag(false);
+  }
   $('list').onclick = e => {
     const b = e.target.closest('button'); if (!b || !playing) return; trip = null;
     if (b.dataset.i) {
       const i = +b.dataset.i;
+      if (slotFor >= 0) { const q = S.p.quick ||= [], k = S.p.inv[i].id, o = q.indexOf(k); if (o >= 0) q[o] = null; q[slotFor] = k; openBag(false); slots(); save(); return; }
       if (pickFor >= 0) { if (i === pickFor) { if (potPick()) openBag(false); return; } const k = pickFor; pickFor = -1; run({ a: 'use', i: k, j: i }); openBag(false); return; }
       sel = sel === i ? -1 : i; bag(); return;
     }
-    const i = sel, a = b.dataset.a, k = ITEMS[S.p.inv[i].id].k;
+    const i = sel, a = b.dataset.a;
     if (a === 'bow') { S.p.nobow = S.p.nobow ? 0 : 1; tell(S.p.nobow ? '矢を外した。攻撃ボタンでは撃たない。' : '矢を装備した。離れた敵は攻撃ボタンで撃てる。'); save(); return; }
-    if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); fire(a, i); return; }
-    if (run(b.dataset.j ? { a, i, j: +b.dataset.j } : { a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
-    openBag(false);
+    if (b.dataset.j) { run({ a, i, j: +b.dataset.j }); openBag(false); return; }
+    spend(a, i);
   };
   // 当たる敵が1体だけならすぐ使い、それ以外は方向を選ぶ。射程は engine.js の zap と throwItem に合わせる
   function fire(a, i) {
@@ -83,7 +106,7 @@
 
   /* ---- 移動 ---- */
   const danger = () => E.foes(S).some(m => m.sleep < 1);
-  const blocked = () => !playing || pickFor >= 0;
+  const blocked = () => !playing || pickFor >= 0 || slotFor >= 0;
   function go(d) { if (blocked()) return; trip = null; if (aim) { const o = { ...aim, d }; unaim(); run(o); return; } run({ a: 'move', d }); }
   function travel(x, y) { if (blocked()) return; if (E.route(S, x, y) < 0) return; trip = { x, y, first: true }; }
   function dash(d) { if (blocked()) return; if (aim) return go(d); trip = { d, first: true, room: E.roomOf(S, S.p.x, S.p.y) }; }
@@ -159,7 +182,21 @@
   }
   function strike() { if (blocked()) return; trip = null; unaim(); run(plan()); }
 
+  // 指: 払えばその方向へ移動、離すまで動かなければタップ。マウス: 押した時点でタップ
+  let swipe = null;
   cv.onpointerdown = e => {
+    if (e.pointerType === 'mouse') { if (!e.button) tap(e); return; }
+    if (swipe || blocked()) return; swipe = { i: e.pointerId, x: e.clientX, y: e.clientY, was: !!trip }; trip = null; // 歩いている間に触れたら止まる
+  };
+  cv.onpointermove = e => {
+    if (swipe?.i !== e.pointerId || swipe.done) return; const x = e.clientX - swipe.x, y = e.clientY - swipe.y; if (Math.hypot(x, y) < 26) return;
+    swipe.done = true; // 通路は縦横なので、斜めは45度の前後17度だけに絞る
+    const q = Math.atan2(y, x) * 180 / Math.PI + 90, a = (q + 360) % 90, base = Math.floor(((q + 360) % 360) / 90) * 2;
+    pad((base + (a < 28 ? 0 : a > 62 ? 2 : 1)) % 8);
+  };
+  cv.onpointerup = e => { if (swipe?.i !== e.pointerId) return; const s = swipe; swipe = null; if (!s.done && !s.was) tap(e); };
+  cv.onpointercancel = e => { if (swipe?.i === e.pointerId) swipe = null; };
+  function tap(e) {
     if (blocked()) return; const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - vw / 2) / T + cam.x + .5), y = Math.floor((e.clientY - r.top - vh / 2) / T + cam.y + .5), dx = x - S.p.x, dy = y - S.p.y;
     if (trip) { trip = null; return; }
     const mx = (e.clientX - r.left - MX) / MS, my = (e.clientY - r.top - 10) / MS;
@@ -173,7 +210,7 @@
     if (far) { run({ a: 'use', i: arrows(), d: far.d }); return; } // 離れた敵をタップ = 撃つ
     if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) return go(E.dirTo(S.p, { x, y }));
     if (x >= 0 && y >= 0 && x < W && y < H && S.seen[id(x, y)]) travel(x, y);
-  };
+  }
   // 長押しで繰り返すボタン。f が真を返したら繰り返さない
   function hold(b, f) {
     let t = 0; const stop = () => { clearTimeout(t); t = 0; };
@@ -184,10 +221,18 @@
   $('dirs').innerHTML = [7, 0, 1, 6, -1, 2, 5, 4, 3].map(d => d < 0 ? '<span></span>' : `<button data-d="${d}" aria-label="${names[d]}"><svg viewBox="0 0 20 20"><path d="M10 2l7 13H3z" fill="currentColor" transform="rotate(${d * 45} 10 10)"/></svg></button>`).join('');
   $('dirs').querySelectorAll('button').forEach(b => hold(b, () => pad(+b.dataset.d)));
   hold($('bWait'), () => danger() ? act('wait') : rest());
-  { // 攻撃ボタン: 短押しで攻撃、長押しで矢を1本撃つ
-    const b = $('bHit'); let t = 0, shot = false; const stop = () => clearTimeout(t);
-    b.onpointerdown = () => { stop(); shot = false; t = setTimeout(() => { shot = true; shoot(); }, 400); };
-    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail || !shot) strike(); }; b.oncontextmenu = e => e.preventDefault();
+  function press(b, short, long) { // 短押しと長押しで別の動き
+    let t = 0, did = false; const stop = () => clearTimeout(t);
+    b.onpointerdown = () => { stop(); did = false; t = setTimeout(() => { did = true; long(); }, 400); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail || !did) short(); }; b.oncontextmenu = e => e.preventDefault();
+  }
+  press($('bHit'), strike, shoot); // 長押しで矢を1本撃つ
+  $('slots').querySelectorAll('[data-q]').forEach((b, n) => press(b, () => quick(n), () => choose(n))); // 長押しで入れ替え
+  // 画面の好み。冒険とは別にブラウザに残す
+  const OPT = { dirs: ['oDirs', '方向ボタンを出す', '方向ボタンを隠す'], flip: ['oFlip', '左手用の配置にする', '右手用の配置にする'] };
+  for (const k in OPT) {
+    const [b, off, on] = OPT[k], show = v => { document.body.classList.toggle(k, v); $(b).textContent = v ? on : off; };
+    show(!!store.get(k)); $(b).onclick = () => { const v = !store.get(k); store.set(k, v || null); show(v); };
   }
   $('bSt').onclick = stairs; $('bEx').onclick = explore; $('bBag').onclick = () => { trip = null; openBag(true); };
   const KEY = { ArrowUp: 0, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 6, Numpad8: 0, Numpad9: 1, Numpad6: 2, Numpad3: 3, Numpad2: 4, Numpad1: 5, Numpad4: 6, Numpad7: 7, KeyK: 0, KeyU: 1, KeyL: 2, KeyN: 3, KeyJ: 4, KeyB: 5, KeyH: 6, KeyY: 7 };
@@ -384,8 +429,9 @@
     $('op').textContent = `${S.cause}${ok ? '' : '、力尽きた'}。Lv${S.p.lv}、${S.turn}ターン、倒した敵${S.kills}体。`;
     const mine = S; setTimeout(() => { if (S === mine) cover(ok ? 'clear' : 'dead'); }, 900);
   }
-  function start(s) { openBagClosed(); load(s); $('over').hidden = true; playing = true; document.activeElement?.blur(); size(); save(); }
-  function openBagClosed() { $('bag').classList.remove('open'); $('aim').hidden = true; pickFor = sel = -1; }
+  function start(s) { openBagClosed(); load(s); $('over').hidden = true; playing = true; document.activeElement?.blur(); size(); save();
+    if (!store.get('tip') && $('slots').offsetParent) { store.set('tip', 1); tell('盤面を指で払うと、その方向へ動く。「+」にはよく使う道具を入れられる。'); } }
+  function openBagClosed() { $('bag').classList.remove('open'); $('aim').hidden = true; pickFor = slotFor = sel = -1; }
   let sure = 0; // 2回押しで確定
   $('reset').onclick = e => { if (!playing) return; if (sure) { sure = 0; e.target.textContent = '最初からやり直す'; store.set('save', null); start(E.create((Math.random() * 2 ** 31) | 0)); } else { e.target.textContent = 'もう一度押すと今の冒険を捨てます'; sure = setTimeout(() => { sure = 0; e.target.textContent = '最初からやり直す'; }, 3000); } };
   $('neww').onclick = () => start(E.create((Math.random() * 2 ** 31) | 0));
