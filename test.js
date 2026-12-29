@@ -75,6 +75,10 @@ const U={
   番人には転送とのろまが効かない(){const S=hall([9,5,'warden']),w=S.mons[0];w.hp=w.mhp=170;w.cd=99;S.p.hp=S.p.mhp=999;S.p.inv=[{id:'slow',n:5},{id:'away',n:5},{id:'sleepy'}];E.act(S,{a:'use',i:0,d:2});A(!w.slow);E.act(S,{a:'use',i:1,d:2});A(E.dist(w,S.p)<=4);},
   立入禁止は攻撃で破れる(){const S=hall([6,5,'golem']);S.p.hp=S.p.mhp=999;S.p.inv=[{id:'ward'}];E.act(S,{a:'drop',i:0});E.act(S,{a:'wait'});A.equal(S.p.hp,999);A.equal(S.items.length,1);const m=S.mons[0];m.sleep=999;m.x=6;m.y=5;E.act(S,{a:'hit',d:2});A.equal(S.items.length,0);},
   長居すると見回りが来る(){const S=deep(4);S.since=799;S.mons=[];E.act(S,{a:'wait'});const m=S.mons.find(m=>m.hunt);A(m);const e=S.p.exp,far=E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)];m.slow=0;for(let i=0;i<5;i++)E.act(S,{a:'wait'});A(E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)]<far||m.conf);A.equal(S.p.exp,e);},
+  強くてニューゲームは武器と盾だけ引き継ぐ(){const S=E.create(seed++);S.p.lv=15;S.p.gold=900;S.p.inv=[{id:'shears',plus:3,eq:1},{id:'sword',plus:1},{id:'heal'},{id:'scale',plus:2,eq:1},{id:'iron',plus:0,debt:400},{id:'merge',n:1,in:[{id:'wood',plus:4}]}];
+    const h=E.heirloom(S),N=E.create(seed++,h);A.equal(N.loop,2);A.equal(E.heirloom(N).loop,3);A.equal(N.p.lv,1);A.equal(N.p.gold,0);A.deepEqual(N.p.inv.map(i=>i.id),['shears','scale','sword','wood','arrow','bread']);A.equal(E.eq(N,'weapon').plus,3);A.equal(E.eq(N,'shield').plus,2);
+    const M=E.create(seed++,{loop:2,gear:[{id:'sword',plus:0,eq:0}]});A.deepEqual(M.p.inv.map(i=>[i.id,!!i.eq]),[['sword',true],['bagsh',true],['arrow',false],['bread',false]]);
+    S.p.inv=Array.from({length:20},()=>({id:'sword',plus:0}));A(E.create(1,E.heirloom(S)).p.inv.length<=E.BAG);},
   手紙は最初から正体がわかる(){const S=E.create(seed++);for(const k in ITEMS)if(ITEMS[k].k==='letter'){A(E.known(S,{id:k}));A.equal(E.itemName(S,{id:k}),ITEMS[k].name);}A(!E.known(S,{id:'heal'})&&!E.known(S,{id:'zap'}));},
   投げた物と置いた物は探索で拾わない(){const S=hall([9,9,'slug']);S.mons=[];const p=S.p;p.inv=[{id:'heal'},{id:'poison'},{id:'arrow',n:5}];const at=k=>S.items.find(o=>o.it.id===k);
     A(E.act(S,{a:'throw',i:0,d:2}));A(at('heal').left);A(E.act(S,{a:'drop',i:0}));A(E.act(S,{a:'use',i:0,d:4}));A(at('arrow'));

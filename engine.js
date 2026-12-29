@@ -292,13 +292,23 @@
       const used = Object.values(S.fake), f = shuffle(S, FAKE[k].filter(n => !used.includes(n))); ids.forEach((i, n) => S.fake[i] = f[n]);
     }
   }
-  function create(seed) {
+  // クリア後に次の冒険へ持っていく武器と盾。装備中の物が先頭。壺の中の物も含み、未払いの品は除く
+  function heirloom(S) {
+    const L = S.p.inv.flatMap(i => i.debt ? [] : [i, ...(i.in || [])]).filter(i => ['weapon', 'shield'].includes(ITEMS[i.id].k));
+    return { loop: (S.loop || 1) + 1, gear: L.sort((a, b) => !!b.eq - !!a.eq || ITEMS[b.id].v + b.plus - ITEMS[a.id].v - a.plus).slice(0, BAG - 4).map(i => ({ id: i.id, plus: i.plus, eq: i.eq ? 1 : 0 })) };
+  }
+  function create(seed, from) { // from: heirloom の値。強くてニューゲーム
     const S = {
       v: 1, seed, r: seed | 0, floor: 1, shop: null, items: [], turn: 0, uid: 1, nofood: 0, over: null, cause: '', log: [], ident: {}, fake: {}, ev: [], kills: 0,
       p: { x: 0, y: 0, dir: 4, hp: 28, mhp: 28, lv: 1, exp: 0, str: 0, food: 100, reg: 0, sleep: 0, conf: 0, haste: 0, half: 0, gold: 0, due: 0, inv: [] }
     };
     fillFake(S);
     S.p.inv = [{ id: 'knife', plus: 0, eq: 1 }, { id: 'bagsh', plus: 0, eq: 1 }, { id: 'arrow', n: 10 }, { id: 'bread' }];
+    if (from) { // 引き継いだ種類は初期装備と入れ替える
+      const has = k => from.gear.some(i => ITEMS[i.id].k === k), g = from.gear.map(i => ({ ...i }));
+      for (const k of ['weapon', 'shield']) if (has(k) && !g.some(i => i.eq && ITEMS[i.id].k === k)) g.find(i => ITEMS[i.id].k === k).eq = 1;
+      S.loop = from.loop; S.p.inv = [...g, ...S.p.inv.filter(i => !has(ITEMS[i.id].k))];
+    }
     genFloor(S);
     say(S, `地下${GOAL}階に眠る「宛先不明の小包」を回収しよう。`, 'good');
     return S;
@@ -736,5 +746,5 @@
     return { stuck: true };
   }
 
-  root.Engine = { power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  root.Engine = { heirloom, power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

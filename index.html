@@ -71,7 +71,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #card h1{font:400 clamp(32px,7vw,50px)/1.05 "Dela Gothic One",sans-serif;margin:0 0 10px;text-wrap:balance}
 #card p{margin:0 0 14px;max-width:46em}
 #go{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
-#go button{min-height:52px;padding:0 26px;border-radius:10px;background:var(--red);color:#fff;font-size:18px}
+#go button{min-height:52px;padding:0 26px;border-radius:10px;background:var(--red);color:#fff;font-size:18px}#go .sub{background:var(--ink)}
 #rec{font-size:15px;margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:2px 22px}
 #how{margin:0 0 12px}#how summary{cursor:pointer;font-weight:800;min-height:32px}
 #how ul{margin:4px 0 0;padding-left:1.3em;font-size:15px}
@@ -112,7 +112,7 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <div id="acts"><button id="bEx" data-k="D">探索</button><button id="bHit" data-k="F">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="A">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
-<h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><div id="go"><button id="neww">出発する</button></div>
+<h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><p id="gear" hidden></p><div id="go"><button id="plus" hidden>強くてニューゲーム</button><button id="neww">出発する</button></div>
 <details id="how"><summary>遊び方</summary><ul>
 <li>自分が1回動くと、敵も1回動きます。考える時間は無制限です。</li>
 <li>「探索」を押すと、未踏の場所と道具を自動で回り、最後は階段まで歩きます。敵が見えると止まります。自分で投げた物や置いた物は拾いません(外れた矢は拾います)。拾い直すときは、その場所をクリックするか歩いて乗ってください。</li>
@@ -131,6 +131,7 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <li>同じ階に長くいると、強い見回りの魔物が追ってきます。</li>
 <li>Switchのプロコンなどのコントローラーも使えます。つないだら画面を1回クリックし、ボタンを押してください。Aで攻撃と決定、Bで休むと戻る、Xでかばん、Yで探索です。</li>
 <li>通路で戦えば囲まれません。</li>
+<li>クリアすると、持っていた武器と盾を引き継ぐ「強くてニューゲーム」を1回選べます。</li>
 <li>倒れると持ち物もレベルも失い、地下1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
 <ul id="rec"></ul></section></div>
 <script src="engine.js"></script><script src="sprites.js"></script><script src="sound.js"></script><script src="ui.js"></script>

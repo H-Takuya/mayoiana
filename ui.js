@@ -29,7 +29,7 @@
   }
   function sync() {
     const p = S.p; dirty = true;
-    $('fl').textContent = `地下${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
+    $('fl').textContent = `${S.loop > 1 ? `${S.loop}周目 ` : ''}地下${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
     $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
@@ -249,7 +249,7 @@
     return x || y ? E.dirTo({ x: 0, y: 0 }, { x, y }) : -1;
   }
   function padMove(d, one) { // 真を返したら押し続けても繰り返さない
-    if (!$('over').hidden) { const c = $('card').querySelector('#go button'); c?.focus(); return true; }
+    if (!$('over').hidden) { step($('go'), d > 0 && d < 5 ? 1 : -1); return true; }
     const box = $('bag').classList.contains('open') || document.activeElement?.closest?.('#bag');
     if (box) { if (d % 4 === 0) step($('bag'), d === 0 ? -1 : 1); else if (d % 4 === 2) step($('bag'), d === 6 ? -1 : 1); return false; }
     if (aim) { go(d); return true; }
@@ -258,7 +258,7 @@
   }
   function padPress(n) {
     const f = document.activeElement, on = PAD[n]; if (!on) return;
-    if (!$('over').hidden) { if (on === 'ok' && !$('neww').hidden) $('neww').click(); return; }
+    if (!$('over').hidden) { if (on === 'ok') (f?.closest?.('#go button') || $($('plus').hidden ? 'neww' : 'plus')).click(); return; }
     const inBag = $('bag').classList.contains('open') || f?.closest?.('#bag');
     if (on === 'back') { if (trip) trip = null; else if (aim) unaim(); else if (inBag) openBag(false); else rest(); return; }
     if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a=use]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
@@ -415,15 +415,18 @@
     D('bat', -.3, .4, .2); D('owl', .34, .12, .25, 1); D('goat', -.42, .07, .28); D('jelly', .52, .01, .22, 1); D('slug', -.66, .0, .17);
     if (dead) { D('letter', .06, .03, .16); D('weapon', -.12, .05, .2); } else { D('hero', 0, .03, .52); if (win) D('goal', .24, .02, .26); }
   }
-  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? '回収成功' : `地下${+q.f}階`} Lv${+q.lv} ${+q.t}ターン</li>`).join('') : ''; }
+  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? '回収成功' : `地下${+q.f}階`} Lv${+q.lv} ${+q.t}ターン${q.loop > 1 ? ` (${+q.loop}周目)` : ''}</li>`).join('') : ''; }
   function cover(kind) {
     scene = kind; playing = false; trip = null; $('over').hidden = false; 
     $('neww').textContent = kind === 'start' ? '出発する' : 'もう一度出発する'; $('how').hidden = kind !== 'start';
     { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。最深部の地下10階で番人が守る「宛先不明の小包」を回収してください。'; }
-    records(); $('over').scrollTop = 0; art(); $('neww').focus({ preventScroll: true });
+    const c = heir(); $('plus').hidden = $('gear').hidden = !c; $('neww').classList.toggle('sub', !!c);
+    if (c) { $('plus').textContent = `強くてニューゲーム(${c.loop}周目)`; $('neww').textContent = '初期装備で出発する'; $('gear').textContent = `引き継ぐ装備: ${c.gear.map(i => E.itemName(S, i)).join('、')}。使えるのは1回で、倒れると失います。`; }
+    records(); $('over').scrollTop = 0; art(); $(c ? 'plus' : 'neww').focus({ preventScroll: true });
   }
+  const heir = () => { const c = store.get('carry'), g = c?.gear?.filter?.(i => ['weapon', 'shield'].includes(ITEMS[i?.id]?.k) && Number.isFinite(i.plus)); return g?.length ? { loop: +c.loop || 2, gear: g } : null; };
   function finish() {
-    const ok = S.over === 'clear', r = store.get('rec') || []; r.push({ ok, f: S.floor, lv: S.p.lv, t: S.turn });
+    const ok = S.over === 'clear', r = store.get('rec') || []; r.push({ ok, f: S.floor, lv: S.p.lv, t: S.turn, ...(S.loop > 1 && { loop: S.loop }) }); if (ok) store.set('carry', E.heirloom(S));
     r.sort((a, b) => b.ok - a.ok || (a.ok ? a.t - b.t : b.f - a.f || b.lv - a.lv)); store.set('rec', r.slice(0, 10)); playing = false; trip = null;
     $('ot').textContent = ok ? '小包、回収完了' : `地下${S.floor}階で力尽きた`;
     $('op').textContent = `${S.cause}${ok ? '' : '、力尽きた'}。Lv${S.p.lv}、${S.turn}ターン、倒した敵${S.kills}体。`;
@@ -434,6 +437,7 @@
   function openBagClosed() { $('bag').classList.remove('open'); $('aim').hidden = true; pickFor = slotFor = sel = -1; }
   let sure = 0; // 2回押しで確定
   $('reset').onclick = e => { if (!playing) return; if (sure) { sure = 0; e.target.textContent = '最初からやり直す'; store.set('save', null); start(E.create((Math.random() * 2 ** 31) | 0)); } else { e.target.textContent = 'もう一度押すと今の冒険を捨てます'; sure = setTimeout(() => { sure = 0; e.target.textContent = '最初からやり直す'; }, 3000); } };
+  $('plus').onclick = () => { const c = heir(); if (!c) return; store.set('carry', null); start(E.create((Math.random() * 2 ** 31) | 0, c)); };
   $('neww').onclick = () => start(E.create((Math.random() * 2 ** 31) | 0));
   const ro = new ResizeObserver(() => { size(); art(); }); ro.observe($('stage')); ro.observe($('over'));
   document.fonts?.ready.then(() => { dirty = true; });
