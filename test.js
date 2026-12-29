@@ -75,6 +75,7 @@ const U={
   番人には転送とのろまが効かない(){const S=hall([9,5,'warden']),w=S.mons[0];w.hp=w.mhp=170;w.cd=99;S.p.hp=S.p.mhp=999;S.p.inv=[{id:'slow',n:5},{id:'away',n:5},{id:'sleepy'}];E.act(S,{a:'use',i:0,d:2});A(!w.slow);E.act(S,{a:'use',i:1,d:2});A(E.dist(w,S.p)<=4);},
   立入禁止は攻撃で破れる(){const S=hall([6,5,'golem']);S.p.hp=S.p.mhp=999;S.p.inv=[{id:'ward'}];E.act(S,{a:'drop',i:0});E.act(S,{a:'wait'});A.equal(S.p.hp,999);A.equal(S.items.length,1);const m=S.mons[0];m.sleep=999;m.x=6;m.y=5;E.act(S,{a:'hit',d:2});A.equal(S.items.length,0);},
   長居すると見回りが来る(){const S=deep(4);S.since=799;S.mons=[];E.act(S,{a:'wait'});const m=S.mons.find(m=>m.hunt);A(m);const e=S.p.exp,far=E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)];m.slow=0;for(let i=0;i<5;i++)E.act(S,{a:'wait'});A(E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)]<far||m.conf);A.equal(S.p.exp,e);},
+  手紙は最初から正体がわかる(){const S=E.create(seed++);for(const k in ITEMS)if(ITEMS[k].k==='letter'){A(E.known(S,{id:k}));A.equal(E.itemName(S,{id:k}),ITEMS[k].name);}A(!E.known(S,{id:'heal'})&&!E.known(S,{id:'zap'}));},
   投げた物と置いた物は探索で拾わない(){const S=hall([9,9,'slug']);S.mons=[];const p=S.p;p.inv=[{id:'heal'},{id:'poison'},{id:'arrow',n:5}];const at=k=>S.items.find(o=>o.it.id===k);
     A(E.act(S,{a:'throw',i:0,d:2}));A(at('heal').left);A(E.act(S,{a:'drop',i:0}));A(E.act(S,{a:'use',i:0,d:4}));A(at('arrow'));
     for(let n=0;n<300;n++){S.mons=[];const r=E.explore(S);if(r.d==null)break;E.act(S,{a:'move',d:r.d,auto:1});}

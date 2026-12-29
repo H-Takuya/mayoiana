@@ -11,7 +11,7 @@ function bot(S){
     if((i=ix(t=>['bolt','lull'].includes(t.id)&&E.known(S,t)))>=0)return{a:'use',i};
     if((i=ix(t=>K(t)==='herb'&&!E.known(S,t)))>=0)return{a:'use',i};
   }
-  if(!awake.length&&(i=ix(t=>['letter','herb'].includes(K(t))&&(!E.known(S,t)||['edge','guard','power','life','wise'].includes(t.id))))>=0)return{a:'use',i,j:0};
+  if(!awake.length&&(i=ix(t=>['letter','herb'].includes(K(t))&&(!E.known(S,t)||['edge','guard','light','power','life','wise'].includes(t.id))))>=0)return{a:'use',i,j:0};
   if(!awake.length&&p.hp<p.mhp*.7&&p.food>25)return{a:'wait'};
   const wd0=awake.find(m=>m.k==='warden'&&m.wind===1&&E.dist(m,p)<=1);
   if(wd0)for(let d=0;d<8;d++)if(E.pass(S,p.x,p.y,d)){const x=p.x+DIRS[d][0],y=p.y+DIRS[d][1];if(!E.monAt(S,x,y)&&E.dist({x,y},wd0)>1)return{a:'move',d};}
