@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<title>迷い穴の郵便屋</title>
-<meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに形が変わる地下10階の迷宮を郵便屋が下り、番人を倒して宛先不明の小包を回収する。その先は地下30階まで続き、帰るか進むかを選べる。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と青緑の石壁、紙色の画面。不思議のダンジョン系、roguelike。">
+<title>迷いビルの郵便屋</title>
+<meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに間取りが変わるビルを郵便屋が上り、10階の管理人から宛先不明の小包を回収する。その先は30階の最上階まで続き、帰るか進むかを選べる。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と緑の壁のビル、紙色の画面。不思議のダンジョン系、roguelike。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="迷い穴の郵便屋"><meta name="theme-color" content="#d8352a">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="迷いビルの郵便屋"><meta name="theme-color" content="#d8352a">
 <link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
 <style>
@@ -103,15 +103,15 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol>
 <div id="aim" hidden><span id="aimt"></span><button id="aimx">やめる</button></div>
 <div id="shop" hidden><span id="shopt"></span><button id="sBuy" data-k="T">買う</button><button id="sPay" data-k="T">払う</button><button id="sTake" data-k="G">手に取る</button></div>
-<div id="gate" role="dialog" aria-labelledby="gt" hidden><p id="gt"></p><button id="gHome">帰る</button><button id="gDeep">さらに下へ</button><button id="gStay">まだ残る</button></div></main>
+<div id="gate" role="dialog" aria-labelledby="gt" hidden><p id="gt"></p><button id="gHome">帰る</button><button id="gDeep">さらに上へ</button><button id="gStay">まだ残る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><div id="opts"><button id="oDirs"></button><button id="oFlip"></button></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
-<div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 下りる<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
+<div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 上る<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
 <div id="slots"><button data-q="0"></button><button data-q="1"></button><button data-q="2"></button><button id="bBag" data-k="Q">かばん</button></div>
 <div id="acts"><button id="bEx" data-k="D">探索</button><button id="bHit" data-k="F">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="A">階段へ</button></div></nav>
 </div>
 <div id="over"><canvas id="art" aria-hidden="true"></canvas><section id="card">
-<h1 id="ot">迷い穴の郵便屋</h1><p id="op"></p><p id="gear" hidden></p><div id="go"><button id="plus" hidden>強くてニューゲーム</button><button id="neww">出発する</button></div>
+<h1 id="ot">迷いビルの郵便屋</h1><p id="op"></p><p id="gear" hidden></p><div id="go"><button id="plus" hidden>強くてニューゲーム</button><button id="neww">出発する</button></div>
 <details id="how"><summary>遊び方</summary><ul>
 <li>自分が1回動くと、敵も1回動きます。考える時間は無制限です。</li>
 <li>「探索」を押すと、未踏の場所と道具を自動で回り、最後は階段まで歩きます。敵が見えると止まります。自分で投げた物や置いた物は拾いません(外れた矢は拾います)。拾い直すときは、その場所をクリックするか歩いて乗ってください。</li>
@@ -126,12 +126,12 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <li>壺は、かばんの「入れる」で道具をまとめてしまえます。保存の壺は何度でも出し入れでき、ほかの壺は「割って取り出す」で中身がかばんに戻ります。合成の壺は「合成する」を押すと、余った武器や盾の+の数字を一番強い物へまとめて足します。</li>
 <li>歩くとおなかが減り、0になるとHPが減ります。立ち止まりすぎに注意。</li>
 <li>赤い敷物の部屋は店です。拾った切手で買えて、かばんから持ち物を売れます。代金を払わずに店を出ると泥棒です。店主はとても強く、足も速いです。</li>
-<li>地下10階では、小包を番人が守っています。腕を振り上げたら、赤いマスの外へ離れてください。</li>
-<li>小包を拾うと、帰るか、さらに下へ進むかを選べます。地下11階から先は敵も道具も強くなり、帰れるのは地下15、20、25階と、30階を制覇したときだけです。倒れると持ち物は全部失います。</li>
+<li>10階では、小包を管理人が抱えています。腕を振り上げたら、赤いマスの外へ離れてください。</li>
+<li>小包を拾うと、帰るか、さらに上へ進むかを選べます。11階から先は敵も道具も強くなり、帰れるのは外階段のある15、20、25階と、30階を制覇したときだけです。倒れると持ち物は全部失います。</li>
 <li>同じ階に長くいると、強い見回りの魔物が追ってきます。</li>
 <li>通路で戦えば囲まれません。</li>
 <li>帰り着くと、持っていた武器と盾を引き継ぐ「強くてニューゲーム」を1回選べます。</li>
-<li>倒れると持ち物もレベルも失い、地下1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
+<li>倒れると持ち物もレベルも失い、1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
 <ul id="rec"></ul></section></div>
 <script src="engine.js"></script><script src="sprites.js"></script><script src="sound.js"></script><script src="ui.js"></script>
 </body></html>

@@ -29,11 +29,11 @@
   }
   function sync() {
     const p = S.p; dirty = true;
-    $('fl').textContent = `${S.loop > 1 ? `${S.loop}周目 ` : ''}地下${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
+    $('fl').textContent = `${S.loop > 1 ? `${S.loop}周目 ` : ''}${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
     $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
-    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? E.GATES.includes(S.floor) ? '出口' : '下りる' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); slots(); shopBar();
+    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? E.GATES.includes(S.floor) ? '出口' : '上る' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); slots(); shopBar();
   }
   const might = it => { const w = E.power(S, it); return !w ? '' : `${ITEMS[it.id].k === 'weapon' ? '攻' : '守'}${w.n}${it.eq ? '' : `(今より${w.diff > 0 ? '+' : ''}${w.diff})`}`; };
   function shopBar() { // 商品の上、または未払いがあるときだけ出す
@@ -148,7 +148,7 @@
   }
   function autoStep(t) {
     const p = S.p, r = E.explore(S);
-    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : noStairs() ? `この階は探索しつくした。${noStairs()}` : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
+    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : noStairs() ? `この階は探索しつくした。${noStairs()}` : 'この階は探索しつくした。「上る」で次の階へ。'); return; }
     const met = S.shop?.met, food = p.food, fl = S.floor; t.first = false;
     if (!run({ a: 'move', d: r.d, auto: 1 }) || p.conf || S.floor !== fl || S.shop?.met !== met || p.food !== food && (p.food === 20 || !p.food)) { trip = null; return; }
     if (E.foes(S).some(m => !t.saw.has(m.u))) trip = null; // 眠っている敵でも、初めて見たら止まる
@@ -172,12 +172,12 @@
     t.first = false; const n = p.inv.length;
     if (!run({ a: 'move', d, auto: t.d == null && (x !== t.x || y !== t.y) }) || p.conf || t.d != null && (p.inv.length !== n || S.ev.some(e => e.t === 'got'))) trip = null;
   }
-  const noStairs = () => S.stairs.x >= 0 ? '' : S.mons.some(m => MONS[m.k].boss) ? { 10: '小包は番人が持っている。', 20: '階段は鏡の番人が守っている。', 30: '主を倒そう。' }[S.floor] : '番人が落とした物を拾おう。';
+  const noStairs = () => S.stairs.x >= 0 ? '' : S.mons.some(m => MONS[m.k].boss) ? { 10: '小包は管理人が持っている。', 20: '階段は鏡の警備員が守っている。', 30: '主を倒そう。' }[S.floor] : '落とした物を拾おう。';
   // 出口の階で、帰るか進むかを選ぶ
   function openGate(on) {
     gate = on; $('gate').hidden = !on; if (!on) return; trip = null; unaim(); openBag(false);
     const L = E.heirloom(S).gear.length, next = E.GATES.find(f => f > S.floor);
-    $('gt').innerHTML = `<b>${S.floor === E.GOAL ? '小包を回収した' : `地下${S.floor}階の出口`}</b><br>帰れば、武器と盾(${L}個)を次の冒険へ引き継げる。<br>進むと、${next ? `次に帰れるのは地下${next}階` : `地下${E.LAST}階まで出口はない`}。倒れると全部失う。`;
+    $('gt').innerHTML = `<b>${S.floor === E.GOAL ? '小包を回収した' : `${S.floor}階の外階段`}</b><br>帰れば、武器と盾(${L}個)を次の冒険へ引き継げる。<br>進むと、${next ? `次に帰れるのは${next}階` : `${E.LAST}階まで外階段はない`}。倒れると全部失う。`;
     $('gStay').focus({ preventScroll: true }); // 連打で決めてしまわないよう、害のない「まだ残る」を選んでおく
   }
   const leave = go => { openGate(false); document.activeElement?.blur(); if (go) run({ a: 'stairs', go }); };
@@ -296,30 +296,45 @@
 
   /* ---- 描画 ---- */
   function size() { const r = cv.getBoundingClientRect(), q = Math.min(2, devicePixelRatio || 1); vw = r.width; vh = r.height; cv.width = vw * q; cv.height = vh * q; g.setTransform(q, 0, 0, q, 0, 0); T = Math.round(Math.max(34, Math.min(64, vw / 11, Math.max(vh / 8, vw / 15)))); dirty = true; }
-  // 壁の色: 地下1階から / 11階から / 21階から
-  const WALL = [['#1c5558', '#3d8682', '#5fa79f', '#2b6b69', '#174a4d', '#7fb069'], ['#3a3560', '#625a96', '#8b82c2', '#4d4679', '#2f2b50', '#b08bd0'], ['#5a2a2c', '#96504a', '#c67b66', '#74393a', '#4a2224', '#e0a04c']];
+  // 内装: 1階から雑居ビル / 11階から無人のオフィス / 21階から役員フロア
+  // f:床 f2:床の差し色 fl:床の目地 h:廊下 hl:廊下の目地 top:壁の上面 w:壁紙 trim:見切り low:腰壁 frame:窓枠
+  const ROOM = [
+    { f: '#e3cfa2', f2: '#d6bf8e', fl: '#c4aa78', h: '#b7a37c', hl: '#9c8963', top: '#1c4a4c', w: '#7fae9c', trim: '#f0e3c0', low: '#4c7d74', frame: '#f0e3c0' },
+    { f: '#c3ccd4', f2: '#b5c0ca', fl: '#a2afba', h: '#93a0ac', hl: '#7e8c99', top: '#2c3a4c', w: '#dfe5ea', trim: '#8fa0b0', low: '#b9c5cf', frame: '#6c7f92' },
+    { f: '#e6ddcf', f2: '#d9cdb9', fl: '#c8a95a', h: '#c2ad8a', hl: '#a8905f', top: '#3a1f1c', w: '#7a3f33', trim: '#d9b45a', low: '#5a2b25', frame: '#d9b45a' }
+  ];
   const hash = i => ((i * 2654435761) >>> 0) % 97;
   function tile(i, x, y, px, py) {
-    const t = S.map[i], h = hash(i), C = WALL[S.floor > 20 ? 2 : S.floor > E.GOAL ? 1 : 0];
+    const t = S.map[i], h = hash(i), n = S.floor > 20 ? 2 : S.floor > E.GOAL ? 1 : 0, C = ROOM[n], r = (c, a, b, w, k) => { g.fillStyle = c; g.fillRect(px + T * a, py + T * b, T * w, T * k); };
     if (t) {
-      g.fillStyle = t === 1 ? (h % 5 ? '#e0c390' : '#d8b981') : '#b08e5e'; g.fillRect(px, py, T + 1, T + 1);
-      g.fillStyle = t === 1 ? '#c9a86f' : '#94744a'; g.fillRect(px, py + T - 2, T + 1, 2); g.fillRect(px + (y % 2 ? T * .5 : 0), py, 2, T);
-      if (h < 12) { g.fillStyle = 'rgba(90,60,30,.25)'; g.fillRect(px + T * .3, py + T * .4, T * .14, T * .09); g.fillRect(px + T * .55, py + T * .62, T * .09, T * .07); }
-      if (y > 0 && !S.map[i - W]) { g.fillStyle = 'rgba(50,30,20,.3)'; g.fillRect(px, py, T + 1, T * .16); }
-    } else {
-      const face = y < H - 1 && S.map[i + W];
-      g.fillStyle = C[0]; g.fillRect(px, py, T + 1, T + 1);
-      if (face) {
-        g.fillStyle = C[1]; g.fillRect(px, py + T * .32, T + 1, T * .68 + 1); g.fillStyle = C[2]; g.fillRect(px, py + T * .32, T + 1, 3);
-        g.fillStyle = C[3]; g.fillRect(px, py + T * .64, T + 1, 2); g.fillRect(px + T * .3, py + T * .35, 2, T * .3); g.fillRect(px + T * .72, py + T * .66, 2, T * .34);
-        if (h < 14) { g.fillStyle = C[5]; g.fillRect(px + T * .1, py + T * .32, T * .5, T * .1); g.fillRect(px + T * .2, py + T * .4, T * .12, T * .14); }
-      } else if (h < 30) { g.fillStyle = C[4]; g.fillRect(px + T * .2, py + T * .3, T * .4, T * .2); }
+      const hall = t !== 1; g.fillStyle = hall ? C.h : (x + y) % 2 ? C.f : C.f2; g.fillRect(px, py, T + 1, T + 1);
+      g.fillStyle = hall ? C.hl : C.fl; g.fillRect(px, py + T - 1, T + 1, 1); g.fillRect(px, py, 1, T);
+      if (h < 5 && !hall) r('rgba(70,60,50,.13)', .25, .5, .42, .2); // 床のしみ
+      if (y > 0 && !S.map[i - W]) { g.fillStyle = 'rgba(30,25,25,.25)'; g.fillRect(px, py, T + 1, T * .14); }
+      return;
+    }
+    g.fillStyle = C.top; g.fillRect(px, py, T + 1, T + 1);
+    if (!(y < H - 1 && S.map[i + W])) return;
+    g.fillStyle = C.w; g.fillRect(px, py + T * .22, T + 1, T * .78 + 1); g.fillStyle = C.low; g.fillRect(px, py + T * .74, T + 1, T * .26 + 1);
+    g.fillStyle = C.trim; g.fillRect(px, py + T * .22, T + 1, 3); g.fillRect(px, py + T * .74, T + 1, 2);
+    if (S.map[i + W] !== 1) return;
+    if (h < 34) { // 夜の窓
+      r(C.frame, .16, .3, .68, .4); r('#1b3350', .21, .34, .58, .32); r('#ffd66b', .27, .5, .08, .07); r('#ffd66b', .42, .43, .08, .07); r('#ffd66b', .66, .52, .08, .07); r(C.frame, .48, .34, .04, .32);
+      if (n === 1) for (let k = 0; k < 3; k++) r('#f4f7f9', .21, .34 + k * .05, .58, .025); // ブラインド
+    } else if (h < 46) { // 雑居ビルは郵便受け、オフィスは掲示板、役員フロアは額縁
+      if (n === 0) { r('#8b98a0', .2, .34, .6, .32); for (let k = 0; k < 4; k++) r('#33424a', .25 + (k % 2) * .28, .39 + (k >> 1) * .14, .22, .04); }
+      else if (n === 1) { r('#a5682f', .2, .32, .6, .36); r('#fff8e6', .26, .37, .2, .24); r('#ffd66b', .54, .4, .17, .15); }
+      else { r('#d9b45a', .24, .3, .52, .4); r('#3f6f6a', .3, .36, .4, .28); r('#e9d9b0', .42, .42, .16, .18); }
     }
   }
-  function stairsAt(px, py) { for (let n = 0; n < 5; n++) { g.fillStyle = ['#7d8f8c', '#637573', '#495b5a', '#304241', '#182827'][n]; g.fillRect(px + T * (.12 + n * .03), py + T * (.12 + n * .155), T * (.76 - n * .06), T * .155); } g.strokeStyle = '#17282b'; g.lineWidth = 3; g.strokeRect(px + T * .1, py + T * .1, T * .8, T * .8); }
+  function stairsAt(px, py) { // 奥へ行くほど明るい、上り階段
+    for (let n = 0; n < 5; n++) { g.fillStyle = ['#fff3c9', '#e8dcb8', '#c9bf9f', '#a39c85', '#7f7b6c'][n]; g.fillRect(px + T * .14, py + T * (.12 + n * .155), T * .72, T * .155); g.fillStyle = 'rgba(23,40,43,.55)'; g.fillRect(px + T * .14, py + T * (.255 + n * .155), T * .72, 2); }
+    g.strokeStyle = '#17282b'; g.lineWidth = 3; g.strokeRect(px + T * .1, py + T * .1, T * .8, T * .8);
+    g.fillStyle = '#d8352a'; g.beginPath(); g.moveTo(px + T * .5, py + T * .26); g.lineTo(px + T * .7, py + T * .54); g.lineTo(px + T * .3, py + T * .54); g.fill(); g.lineWidth = 2; g.stroke();
+  }
   function trapMark(k, px, py) {
     const c = T / 2; g.save(); g.translate(px + c, py + c); g.lineWidth = 2.5; g.strokeStyle = '#17282b'; g.fillStyle = { pit: '#17282b', mine: '#4b5355', dart: '#a5682f', spin: '#6a4a86', gas: '#5b8f6a', warp: '#3f87a0', rust: '#c8662f' }[k];
-    g.beginPath(); g.ellipse(0, 0, T * .36, T * .3, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = `800 ${T * .34}px "M PLUS Rounded 1c",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ pit: '穴', mine: '爆', dart: '矢', spin: '回', gas: '眠', warp: '飛', rust: '錆' }[k], 0, 1); g.restore();
+    g.beginPath(); g.ellipse(0, 0, T * .36, T * .3, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = `800 ${T * .34}px "M PLUS Rounded 1c",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ pit: '昇', mine: '爆', dart: '矢', spin: '回', gas: '眠', warp: '飛', rust: '錆' }[k], 0, 1); g.restore();
   }
   function glide(u, o, dt) { let v = view.get(u); if (!v) view.set(u, v = { x: o.x, y: o.y, f: false }); const k = calm ? 1 : 1 - Math.exp(-dt / 38); v.x += (o.x - v.x) * k; v.y += (o.y - v.y) * k; if (Math.abs(o.x - v.x) + Math.abs(o.y - v.y) < .01) { v.x = o.x; v.y = o.y; } else dirty = true; const dx = DIRS[o.dir][0]; if (dx) v.f = dx < 0; return v; }
   function body(u, name, o, now, dt, X, Y) {
@@ -391,22 +406,25 @@
     const c = $('art'); if ($('over').hidden) return; const r = c.getBoundingClientRect(), q = Math.min(2, devicePixelRatio || 1), w = r.width, h = r.height; if (!w || !h) return; c.width = w * q; c.height = h * q; const a = c.getContext('2d'); a.scale(q, q);
     const dead = scene === 'dead', win = scene === 'clear', m = w / 2, u = Math.min(h, w * .62);
     const sky = a.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, dead ? '#12393c' : '#2f8a8a'); sky.addColorStop(1, dead ? '#1c5558' : '#bfe0c4'); a.fillStyle = sky; a.fillRect(0, 0, w, h);
-    const hill = (y, k, f, n) => { a.fillStyle = f; a.beginPath(); a.moveTo(0, h); for (let x = 0; x <= w + 8; x += 8) a.lineTo(x, h * y - Math.sin(x / w * 6 * k + n) * h * .07 - Math.sin(x / w * 13 + n) * h * .025); a.lineTo(w, h); a.fill(); };
-    hill(.42, .8, dead ? '#1a4a4d' : '#7fbfae', 1); hill(.56, 1, dead ? '#174246' : '#4c9a8e', 3);
-    a.fillStyle = dead ? '#0f3336' : '#1c5558'; a.beginPath(); a.ellipse(m, h * 1.02, Math.max(w * .42, u * .85), h * .9, 0, Math.PI, 0); a.fill();
-    a.fillStyle = dead ? '#174246' : '#3d8682'; a.beginPath(); a.ellipse(m - u * .06, h * 1.02, u * .72, h * .8, 0, Math.PI, 0); a.fill();
-    a.fillStyle = '#0b2628'; a.beginPath(); a.ellipse(m, h, u * .6, h * .7, 0, Math.PI, 0); a.fill();
-    a.fillStyle = dead ? '#7d6a4a' : '#e0c390'; a.beginPath(); a.ellipse(m, h * 1.06, Math.max(w * .6, u), h * .2, 0, Math.PI, 0); a.fill();
-    const gl = a.createRadialGradient(m, h * .7, 0, m, h * .7, u * .55); gl.addColorStop(0, 'rgba(255,214,107,.6)'); gl.addColorStop(1, 'rgba(255,214,107,0)'); a.fillStyle = gl; a.fillRect(m - u, 0, u * 2, h);
+    const box = (c, x, y, bw, bh) => { a.fillStyle = c; a.fillRect(x, y, bw, bh); };
+    if (!dead) { a.fillStyle = '#ffe9a8'; a.beginPath(); a.arc(m + u * .72, h * .2, u * .09, 0, 7); a.fill(); }
+    for (let n = 0, x = -10; x < w; n++) { const bw = u * (.14 + (n * 37 % 5) * .03), bh = h * (.3 + (n * 53 % 7) * .045); box(dead ? '#174246' : n % 2 ? '#4c9a8e' : '#66ab9c', x, h - bh, bw + 1, bh); x += bw; } // 街並み
+    const bw = u * 1.16, bx = m - bw / 2, top = h * .06, base = h * .1, cw = bw / 7, lit = dead ? '#7d6a4a' : '#ffd66b', off = dead ? '#0b2628' : '#1c4a4c';
+    box(dead ? '#0f3336' : '#e9dcbc', bx, top, bw, h - top); box(dead ? '#0b2628' : '#c9b48e', bx + bw * .94, top, bw * .06, h - top); box(dead ? '#174246' : '#d8352a', bx - u * .03, top - u * .035, bw + u * .06, u * .05);
+    for (let r = 0; top + u * .06 + r * cw * .82 < h - u * .66; r++) for (let q = 0; q < 7; q++) box((r * 5 + q * 3) % 7 < 3 ? lit : off, bx + q * cw + cw * .2, top + u * .06 + r * cw * .82, cw * .6, cw * .5);
+    box(dead ? '#174246' : '#3d8682', m - u * .47, h - u * .6, u * .94, u * .6); box(dead ? '#0b2628' : '#12393c', m - u * .4, h - u * .54, u * .8, u * .54); // 玄関
+    box(dead ? '#174246' : '#a82019', m - u * .52, h - u * .64, u * 1.04, u * .07);
+    a.fillStyle = dead ? '#3a3a34' : '#b7a37c'; a.fillRect(0, h - base * .75, w, base);
+    const gl = a.createRadialGradient(m, h - u * .3, 0, m, h - u * .3, u * .5); gl.addColorStop(0, `rgba(255,214,107,${dead ? .25 : .6})`); gl.addColorStop(1, 'rgba(255,214,107,0)'); a.fillStyle = gl; a.fillRect(m - u * .5, h - u * .8, u, u * .8);
     const D = (n, x, y, s, f) => drawSprite(a, n, m + u * x - u * s / 2, h - u * (y + s), u * s, f);
     D('bat', -.3, .4, .2); D('owl', .34, .12, .25, 1); D('goat', -.42, .07, .28); D('jelly', .52, .01, .22, 1); D('slug', -.66, .0, .17);
     if (dead) { D('letter', .06, .03, .16); D('weapon', -.12, .05, .2); } else { D('hero', 0, .03, .52); if (win) D('goal', .24, .02, .26); }
   }
-  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? +q.f >= E.LAST ? '完全踏破' : +q.f > E.GOAL ? `地下${+q.f}階から帰還` : '回収成功' : `地下${+q.f}階`} Lv${+q.lv} ${+q.t}ターン${q.loop > 1 ? ` (${+q.loop}周目)` : ''}</li>`).join('') : ''; }
+  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? +q.f >= E.LAST ? '完全踏破' : +q.f > E.GOAL ? `${+q.f}階から帰還` : '回収成功' : `${+q.f}階`} Lv${+q.lv} ${+q.t}ターン${q.loop > 1 ? ` (${+q.loop}周目)` : ''}</li>`).join('') : ''; }
   function cover(kind) {
     scene = kind; playing = false; trip = null; $('over').hidden = false; 
     $('neww').textContent = kind === 'start' ? '出発する' : 'もう一度出発する'; $('how').hidden = kind !== 'start';
-    { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。地下10階で番人が守る「宛先不明の小包」を回収してください。その先は、帰るか、さらに深く潜るかを選べます。'; }
+    { if (kind === 'start') $('ot').textContent = '迷いビルの郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに間取りが変わる30階建てのビル。10階で管理人が抱えこんだ「宛先不明の小包」を回収してください。その先は、帰るか、最上階を目指すかを選べます。'; }
     const c = heir(); $('plus').hidden = $('gear').hidden = !c; $('neww').classList.toggle('sub', !!c);
     if (c) { $('plus').textContent = `強くてニューゲーム(${c.loop}周目)`; $('neww').textContent = '初期装備で出発する'; $('gear').textContent = `引き継ぐ装備: ${c.gear.map(i => E.itemName(S, i)).join('、')}。使えるのは1回で、倒れると失います。`; }
     records(); $('over').scrollTop = 0; art(); $(c ? 'plus' : 'neww').focus({ preventScroll: true });
@@ -415,7 +433,7 @@
   function finish() {
     const ok = S.over === 'clear', r = store.get('rec') || []; r.push({ ok, f: S.floor, lv: S.p.lv, t: S.turn, ...(S.loop > 1 && { loop: S.loop }) }); if (ok) store.set('carry', E.heirloom(S));
     r.sort((a, b) => b.f - a.f || b.ok - a.ok || (a.ok ? a.t - b.t : b.lv - a.lv)); store.set('rec', r.slice(0, 10)); playing = false; trip = null;
-    $('ot').textContent = ok ? S.floor >= E.LAST ? '迷い穴、完全踏破' : S.floor > E.GOAL ? `地下${S.floor}階から帰還` : '小包、回収完了' : `地下${S.floor}階で力尽きた`;
+    $('ot').textContent = ok ? S.floor >= E.LAST ? '迷いビル、完全踏破' : S.floor > E.GOAL ? `${S.floor}階から帰還` : '小包、回収完了' : `${S.floor}階で力尽きた`;
     $('op').textContent = `${S.cause}${ok ? '' : '、力尽きた'}。Lv${S.p.lv}、${S.turn}ターン、倒した敵${S.kills}体。`;
     const mine = S; setTimeout(() => { if (S === mine) cover(ok ? 'clear' : 'dead'); }, 900);
   }

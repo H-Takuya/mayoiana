@@ -1,5 +1,5 @@
 // 自動プレイで難易度と不変条件を測る: node sim.js [回数] [開始シード] [装備の+の数]
-// 3つ目を付けると、小包を回収した直後の状態から地下11階以降を最後まで潜る
+// 3つ目を付けると、小包を回収した直後の状態から11階以降を最後まで上る
 require('./engine.js'); const E=globalThis.Engine,{ITEMS,DIRS,id,W}=E;
 function bot(S){
   if(S.got&&S.floor===E.GOAL&&DEEP==null)return{a:'stairs',go:'home'};
