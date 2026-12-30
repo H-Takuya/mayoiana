@@ -3,16 +3,16 @@
   const E = window.Engine, { W, H, DIRS, ITEMS, MONS, id } = E, $ = i => document.getElementById(i);
   const cv = $('cv'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const store = { get(k) { try { return JSON.parse(localStorage.getItem('mayoiana.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('mayoiana.' + k) : localStorage.setItem('mayoiana.' + k, JSON.stringify(v)); } catch { } } };
-  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, picks = [], shown = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true, gate = false;
+  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, picks = [], shown = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true, gate = false, hist = false;
 
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
   function load(s) {
     S = s; S.p.gold ??= 0; S.p.due ??= 0; S.shop ??= null; E.fillFake(S); // 店や壺ができる前のキャッシュも続きから遊べる
-    view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; openGate(false); vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
+    view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; openGate(false); openHist(false); vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
   function save() { store.set('save', S.over ? null : S); }
   function run(o) {
-    const fl = S.floor, r = E.act(S, o);
+    openHist(false); const fl = S.floor, r = E.act(S, o);
     vis = E.visible(S); if (S.floor !== fl) { view.clear(); cam = { x: S.p.x, y: S.p.y }; trip = null; }
     const t = performance.now(); let lag = 0;
     for (const e of S.ev) {
@@ -32,9 +32,15 @@
     $('fl').textContent = `${S.loop > 1 ? `${S.loop}周目 ` : ''}${S.floor}階`; $('lv').textContent = `Lv${p.lv}`; $('hp').textContent = `HP ${p.hp}/${p.mhp}`; $('hpb').style.width = Math.max(0, p.hp / p.mhp * 100) + '%';
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
     $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
-    $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
+    // 盤面を隠さないよう、前のターンまでの文は最後の2行だけ残す。全部は「履歴」で読める
+    $('log').innerHTML = lines().slice(-4).filter((l, i, a) => i >= a.length - 2 || l.n >= S.turn - 1).map(l => line(l, l.n < S.turn - 1 ? 'old' : '')).join('');
     $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? E.GATES.includes(S.floor) ? '出口' : '上る' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); slots(); shopBar();
   }
+  // 続けて出た同じ文は1行にまとめる。x は回数
+  function lines() {
+    const a = []; for (const l of S.log) { const b = a.at(-1), x = l.x || 1; if (b && b.t === l.t && b.c === l.c) { b.x += x; b.n = l.n; } else a.push({ ...l, x }); } return a;
+  }
+  const line = (l, c = '') => `<li class="${l.c || ''} ${c}">${l.t}${l.x > 1 ? ` <b>×${l.x}</b>` : ''}</li>`;
   const might = it => { const w = E.power(S, it); return !w ? '' : `${ITEMS[it.id].k === 'weapon' ? '攻' : '守'}${w.n}${it.eq ? '' : `(今より${w.diff > 0 ? '+' : ''}${w.diff})`}`; };
   function shopBar() { // 商品の上、または未払いがあるときだけ出す
     const it = E.itemAt(S, S.p.x, S.p.y)?.it, on = !!it?.debt, due = E.unpaid(S), ok = E.trading(S);
@@ -118,11 +124,12 @@
 
   /* ---- 移動 ---- */
   const danger = () => E.foes(S).some(m => m.sleep < 1);
-  const blocked = () => !playing || gate || pickFor >= 0 || slotFor >= 0;
+  const blocked = () => !playing || gate || hist || pickFor >= 0 || slotFor >= 0;
   function go(d) { if (blocked()) return; trip = null; if (aim) { const o = { ...aim, d }; unaim(); run(o); return; } run({ a: 'move', d }); }
   function travel(x, y) { if (blocked()) return; if (E.route(S, x, y) < 0) return; trip = { x, y, first: true }; }
   function dash(d) { if (blocked()) return; if (aim) return go(d); trip = { d, first: true, room: E.roomOf(S, S.p.x, S.p.y) }; }
-  const tell = t => { S.log.push({ n: S.turn, t }); sync(); };
+  // 画面側のお知らせ。連打しても古い履歴を押し出さないよう、同じ文は回数だけ増やす
+  const tell = t => { const b = S.log.at(-1); if (b?.t === t && !b.c) { b.n = S.turn; b.x = (b.x || 1) + 1; } else { S.log.push({ n: S.turn, t }); if (S.log.length > 80) S.log.shift(); } sync(); };
   // 方向ボタン: 目の前に何かあるか敵がいれば1歩、それ以外は走る
   function pad(d) {
     if (blocked()) return; const x = S.p.x + DIRS[d][0], y = S.p.y + DIRS[d][1];
@@ -180,9 +187,17 @@
     $('gt').innerHTML = `<b>${S.floor === E.GOAL ? '小包を回収した' : `${S.floor}階の外階段`}</b><br>帰れば、武器と盾(${L}個)を次の冒険へ引き継げる。<br>進むと、${next ? `次に帰れるのは${next}階` : `${E.LAST}階まで外階段はない`}。倒れると全部失う。`;
     $('gStay').focus({ preventScroll: true }); // 連打で決めてしまわないよう、害のない「まだ残る」を選んでおく
   }
+  // これまでの出来事(直近80件)。開いている間は盤面を動かさない
+  function openHist(on) {
+    if (on && blocked()) return; hist = on; $('hist').hidden = !on; $('bHist').setAttribute('aria-expanded', on); if (!on) return; trip = null; unaim(); openBag(false);
+    const L = $('histl'); L.innerHTML = lines().map(l => line(l)).join(''); L.scrollTop = L.scrollHeight; L.focus({ preventScroll: true });
+  }
+  $('bHist').onclick = () => { openHist(!hist); if (!hist) $('bHist').blur(); }; $('histx').onclick = () => openHist(false);
+  // 外を押したら閉じる。盤面なら閉じるだけで、歩いたり攻撃したりはしない
+  addEventListener('pointerdown', e => { if (!hist || e.target.closest?.('#hist,#bHist')) return; openHist(false); if (e.target === cv) e.stopPropagation(); }, true);
   const leave = go => { openGate(false); document.activeElement?.blur(); if (go) run({ a: 'stairs', go }); };
   $('gHome').onclick = () => leave('home'); $('gDeep').onclick = () => leave('deeper'); $('gStay').onclick = () => leave();
-  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: noStairs() || '階段はまだ見つけていない。' }); sync(); } };
+  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else tell(noStairs() || '階段はまだ見つけていない。'); };
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
   $('sBuy').onclick = () => deal('buy'); $('sTake').onclick = () => deal('take'); $('sPay').onclick = () => deal('pay');
   const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
@@ -270,6 +285,12 @@
       if (e.key === 'Escape') { e.preventDefault(); leave(); } else if (/^Arrow/.test(e.key) || e.code === 'KeyW' || e.code === 'KeyS') { e.preventDefault(); step($('gate'), /Up|Left/.test(e.key) || e.code === 'KeyW' ? -1 : 1); }
       else if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); document.activeElement?.closest?.('#gate button')?.click(); } return;
     }
+    if (hist) {
+      if (['Escape', 'KeyV', 'KeyQ', 'KeyF'].includes(e.code)) { e.preventDefault(); if (!e.repeat) openHist(false); }
+      else if (/^Arrow(Up|Down)$/.test(e.key) || e.code === 'KeyW' || e.code === 'KeyS') { e.preventDefault(); $('histl').scrollTop += e.key === 'ArrowUp' || e.code === 'KeyW' ? -72 : 72; }
+      return;
+    }
+    if (e.code === 'KeyV') { if (!e.repeat) openHist(true); return; }
     const inBag = document.activeElement?.closest?.('#bag');
     if (e.key === 'Escape') { trip = null; if (aim) unaim(); else openBag(false); return; }
     if (inBag) {

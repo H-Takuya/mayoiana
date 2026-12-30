@@ -1,0 +1,47 @@
+# テストに通った main だけを GitHub Pages に公開する
+# 前提: Settings > Pages の Source は「GitHub Actions」(ブランチからの公開だと、テストに落ちても公開される)
+name: テストと公開
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - { name: 規則, run: 'node --check ui.js && node --check sound.js && node --check sprites.js && node test.js' }
+          - { name: 自動プレイ, run: node sim.js 80 1 }
+          - { name: 自動プレイ(番人の階で止まらない), run: node sim.js 80 2001 }
+          - { name: 自動プレイ(11階以降), run: node sim.js 25 1 8 }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: ${{ matrix.run }}
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: ゲームのファイルだけを集める
+        run: mkdir _site && cp index.html engine.js sprites.js sound.js ui.js icon.png _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v4
