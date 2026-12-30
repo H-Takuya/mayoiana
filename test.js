@@ -75,6 +75,15 @@ const U={
   番人には転送とのろまが効かない(){const S=hall([9,5,'warden']),w=S.mons[0];w.hp=w.mhp=170;w.cd=99;S.p.hp=S.p.mhp=999;S.p.inv=[{id:'slow',n:5},{id:'away',n:5},{id:'sleepy'}];E.act(S,{a:'use',i:0,d:2});A(!w.slow);E.act(S,{a:'use',i:1,d:2});A(E.dist(w,S.p)<=4);},
   立入禁止は攻撃で破れる(){const S=hall([6,5,'golem']);S.p.hp=S.p.mhp=999;S.p.inv=[{id:'ward'}];E.act(S,{a:'drop',i:0});E.act(S,{a:'wait'});A.equal(S.p.hp,999);A.equal(S.items.length,1);const m=S.mons[0];m.sleep=999;m.x=6;m.y=5;E.act(S,{a:'hit',d:2});A.equal(S.items.length,0);},
   長居すると見回りが来る(){const S=deep(4);S.since=799;S.mons=[];E.act(S,{a:'wait'});const m=S.mons.find(m=>m.hunt);A(m);const e=S.p.exp,far=E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)];m.slow=0;for(let i=0;i<5;i++)E.act(S,{a:'wait'});A(E.flow(S,S.p.x,S.p.y)[id(m.x,m.y)]<far||m.conf);A.equal(S.p.exp,e);},
+  壺_まとめて入れて割って取り出す(){const S=calmFloor(),[m,a,b]=give(S,pot('merge',5),{id:'knife',plus:3},{id:'sword',plus:1}),i=S.p.inv.indexOf(m);S.ident.merge=1;const eqk=S.p.inv[0],t=S.turn;
+    A(E.act(S,{a:'use',i,j:[S.p.inv.indexOf(a),S.p.inv.indexOf(b),0]}));A.equal(S.turn,t+1);A.deepEqual(m.in.map(x=>[x.id,x.plus]),[['sword',4]]);A(!S.p.inv.includes(eqk));
+    A(E.act(S,{a:'empty',i:S.p.inv.indexOf(m)}));A(!S.p.inv.includes(m));A.equal(S.items.length,0);A.equal(E.eq(S,'weapon'),b);A(!('wore' in b));},
+  壺_保存から全部出す(){const S=calmFloor(),[k]=give(S,pot('keep',5));S.ident.keep=1;const n=S.p.inv.length;A(E.act(S,{a:'use',i:n-1,j:[1,2,3]}));A(!E.eq(S,'shield'));A(E.act(S,{a:'empty',i:S.p.inv.indexOf(k)}));A.equal(S.p.inv.length,n);A.equal(k.n,5);A(E.eq(S,'shield'));A(!E.act(S,{a:'empty',i:S.p.inv.indexOf(k)}));
+    k.in=[{id:'heal'},{id:'heal'}];k.n=3;while(S.p.inv.length<19)give(S,{id:'bread'});A(E.act(S,{a:'empty',i:S.p.inv.indexOf(k)}));A.equal(k.in.length,1);A.equal(k.n,4);},
+  壺_一度に合成(){const S=calmFloor();S.p.inv=[{id:'sword',plus:-1,eq:1},{id:'scale',plus:1},{id:'iron',plus:2,eq:1},{id:'knife',plus:3},{id:'wood',plus:0},{id:'cutter',plus:-1},pot('merge',5)].filter(i=>ITEMS[i.id]);const m=S.p.inv.at(-1);A(!E.fusion(S,m),'正体不明の間は出ない');S.ident.merge=1;
+    const f=E.fusion(S,m),t=S.turn,n=S.p.inv.length;A.deepEqual(f.out.map(o=>[o.id,o.plus]).sort(),[['scale',3],['sword',2]]);A(E.act(S,{a:'fuse',i:n-1}));A.equal(S.turn,t+1);A(!S.p.inv.includes(m));A.equal(E.eq(S,'weapon').id,'sword');A.equal(E.eq(S,'weapon').plus,2);A.equal(E.eq(S,'shield').id,'scale');A.equal(E.eq(S,'shield').plus,3);A.equal(S.p.inv.length,n-3);
+    const Q=calmFloor(),[q]=give(Q,pot('merge',5));Q.ident.merge=1;A(!E.fusion(Q,q),'得がなければ出ない');A(!E.act(Q,{a:'fuse',i:Q.p.inv.indexOf(q)}));},
+  壺_割って入りきらない物は足もとへ(){const S=calmFloor(),[k]=give(S,pot('appraise',0));k.in=[{id:'heal'},{id:'heal'},{id:'heal'}];while(S.p.inv.length<20)give(S,{id:'bread'});A(E.act(S,{a:'empty',i:S.p.inv.indexOf(k)}));A.equal(S.p.inv.length,20);A.equal(S.items.length,2);},
   強くてニューゲームは武器と盾だけ引き継ぐ(){const S=E.create(seed++);S.p.lv=15;S.p.gold=900;S.p.inv=[{id:'shears',plus:3,eq:1},{id:'sword',plus:1},{id:'heal'},{id:'scale',plus:2,eq:1},{id:'iron',plus:0,debt:400},{id:'merge',n:1,in:[{id:'wood',plus:4}]}];
     const h=E.heirloom(S),N=E.create(seed++,h);A.equal(N.loop,2);A.equal(E.heirloom(N).loop,3);A.equal(N.p.lv,1);A.equal(N.p.gold,0);A.deepEqual(N.p.inv.map(i=>i.id),['shears','scale','sword','wood','arrow','bread']);A.equal(E.eq(N,'weapon').plus,3);A.equal(E.eq(N,'shield').plus,2);
     const M=E.create(seed++,{loop:2,gear:[{id:'sword',plus:0,eq:0}]});A.deepEqual(M.p.inv.map(i=>[i.id,!!i.eq]),[['sword',true],['bagsh',true],['arrow',false],['bread',false]]);
@@ -94,15 +103,17 @@ console.log('ok 店: 1軒以上',have/2+'%','平均',run/200,'最長の空き',w
 // でたらめな操作。店の中から始める
 let r=7;const R=n=>(r=(Math.imul(r,1103515245)+12345)>>>0,Math.floor(r/65536)%n),seen={};
 for(let g=0;g<400;g++){const S=shop();S.p.inv=S.p.inv.concat(['swap','away','warp','haste','feast','sleepy','bolt','call','arrow','sword','iron'].map(i=>({id:i,n:5,...(ITEMS[i].v&&{plus:R(5)-2})})),['keep','merge','appraise','change'].map(i=>pot(i,3+R(3))));stand(S,goods(S)[0]);S.p.gold=R(300);
-  for(let t=0;t<120&&!S.over;t++){const w=R(26),i=R(S.p.inv.length||1),d=R(8),pi=ix(S,t=>t.in&&t.id===['keep','merge','appraise','change'][t%4]),j=R(S.p.inv.length||1);
-    const o=w<8?{a:'move',d}:w<11?{a:'take'}:w<12?{a:'buy'}:w<13?{a:'pay'}:w<14?{a:'sell',i}:w<16?{a:'use',i,d,j:R(9)}:w<18?{a:'throw',i,d}:w<19?{a:'drop',i}:w<20?{a:'hit',d}:w<24?{a:'use',i:pi<0?i:pi,j,d}:{a:'out',i:pi<0?i:pi,j:R(4)};
-    const count=()=>[...S.p.inv,...S.items.map(o=>o.it)].reduce((a,t)=>a+1+(t.in?.length||0),0),potUse=(o.a==='use'||o.a==='out')&&S.p.inv[o.i]?.in,c0=count(),f0=S.floor,kills=S.kills,nm=S.p.inv.filter(t=>ITEMS[t.id].k==='letter').length,mg=potUse&&S.p.inv[o.i].id==='merge';
-    const ok=E.act(S,o),key=potUse?'壺'+o.a:o.a;if(ok)seen[key]=(seen[key]||0)+1;if(S.shop?.mad)seen['泥棒・敵対']=(seen['泥棒・敵対']||0)+1;
+  for(let t=0;t<120&&!S.over;t++){const w=R(31),i=R(S.p.inv.length||1),d=R(8),pi=ix(S,t=>t.in&&t.id===['keep','merge','appraise','change'][t%4]),j=R(S.p.inv.length||1);
+    const o=w<8?{a:'move',d}:w<11?{a:'take'}:w<12?{a:'buy'}:w<13?{a:'pay'}:w<14?{a:'sell',i}:w<16?{a:'use',i,d,j:R(9)}:w<18?{a:'throw',i,d}:w<19?{a:'drop',i}:w<20?{a:'hit',d}:w<24?{a:'use',i:pi<0?i:pi,j,d}:w<26?{a:'out',i:pi<0?i:pi,j:R(4)}:w<28?{a:'use',i:pi<0?i:pi,j:[j,R(20),R(20)]}:w<30?{a:'empty',i:pi<0?i:pi}:{a:'fuse',i:ix(S,t=>t.id==='merge')};if(w===30&&R(2))S.ident.merge=1;
+    const count=()=>[...S.p.inv,...S.items.map(o=>o.it)].reduce((a,t)=>a+1+(t.in?.length||0),0),potUse=(o.a==='use'&&!Array.isArray(o.j)||o.a==='out')&&S.p.inv[o.i]?.in,c0=count(),f0=S.floor,kills=S.kills,nm=S.p.inv.filter(t=>ITEMS[t.id].k==='letter').length,mg=potUse&&S.p.inv[o.i].id==='merge';
+    const t0=S.turn,ok=E.act(S,o),key=potUse?'壺'+o.a:o.a;if(ok)seen[key]=(seen[key]||0)+1;if(S.shop?.mad)seen['泥棒・敵対']=(seen['泥棒・敵対']||0)+1;
     const at=`g${g} t${t} ${JSON.stringify(o)}`,pos=new Set([id(S.p.x,S.p.y)]);
     for(const m of S.mons){const c=id(m.x,m.y);A(S.map[c]&&!pos.has(c),'重なり '+at);pos.add(c);}
     A(S.p.gold>=0&&Number.isInteger(S.p.gold)&&Number.isInteger(S.p.due)&&S.p.inv.length<=20,'数値 '+at);
-    if(potUse&&ok&&ok!=='pick'&&S.floor===f0&&S.kills===kills&&S.p.inv.filter(t=>ITEMS[t.id].k==='letter').length>=nm-1&&!S.log.some(l=>l.n>=S.turn-1&&/食べて逃げた/.test(l.t))){const c=count();A(c===c0||c===c0-1&&(mg||o.a==='out'),`道具の総数 ${c0}→${c} `+at);} // 減るのは合成と矢の束ねだけ
+    if(potUse&&ok&&ok!=='pick'&&S.floor===f0&&S.kills===kills&&S.p.inv.filter(t=>ITEMS[t.id].k==='letter').length>=nm-1&&!S.log.some(l=>l.n>=t0&&/食べて逃げた/.test(l.t))){const c=count();A(c===c0||c===c0-1&&(mg||o.a==='out'),`道具の総数 ${c0}→${c} `+at);} // 減るのは合成と矢の束ねだけ
     for(const q of[...S.p.inv,...S.items.map(o=>o.it)]){if(q.plus!=null)A(Number.isInteger(q.plus));if(q.in){A(q.n>=0&&q.n+q.in.length<=5&&(q.id==='merge'||q.n+q.in.length>=3),'容量 '+at);A(!q.debt||!q.in.length,'中身入りの商品 '+at);for(const t of q.in)A(!t.debt&&!t.eq&&!t.in&&!(t.plus<-ITEMS[t.id].v),'壺の中身 '+at);}}
+    if(ok&&o.a==='empty'&&S.floor===f0&&S.kills===kills&&!S.log.some(l=>l.n>=t0&&/食べて逃げた|消えて/.test(l.t))){const c=count();A(c<=c0&&c>=c0-2,`全部出す ${c0}→${c} `+at);} // 減るのは割れた壺と矢の束ねだけ
+    A([...S.p.inv,...S.items.map(o=>o.it)].every(q=>!q.wore)&&['weapon','shield'].every(k=>S.p.inv.filter(q=>q.eq&&ITEMS[q.id].k===k).length<2),'装備 '+at);
     A(!/undefined|NaN/.test(S.log.map(l=>l.t).join()+S.p.inv.map(t=>E.itemName(S,t)).join()),'名前 '+at);
     if(!S.over&&(!S.shop||S.shop.mad||E.roomOf(S,S.p.x,S.p.y)!==S.shop.room))A.equal(E.unpaid(S),0,'店外の未払い '+at);
   }}

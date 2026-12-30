@@ -452,14 +452,45 @@
     }
     learn(S, it);
   }
-  function spill(S, x, y, pot) { for (const t of pot.in) if (!place(S, x, y, t)) say(S, `${itemName(S, t)}は消えてしまった。`, 'bad'); pot.in = []; }
+  function spill(S, x, y, pot) { for (const t of pot.in) if (delete t.wore, !place(S, x, y, t)) say(S, `${itemName(S, t)}は消えてしまった。`, 'bad'); pot.in = []; }
+  // 装備中の物は、合成などの後に装備し直せる壺だけに入れられる(変化の壺と正体不明の壺は不可)
+  const canPut = (S, pot, t) => t !== pot && ITEMS[t.id].k !== 'pot' && !(t.eq && (!known(S, pot) || pot.id === 'change'));
+  // かばんに戻す。入れる前に装備していた物は装備し直す。満杯なら false
+  function stow(S, t) {
+    const st = t.id === 'arrow' && S.p.inv.find(i => i.id === 'arrow' && !i.debt); if (!st && S.p.inv.length >= BAG) return false;
+    if (st) st.n += t.n; else S.p.inv.push(t);
+    if (t.wore && !eq(S, ITEMS[t.id].k)) t.eq = 1; delete t.wore; return true;
+  }
+  function empty(S, pot) { // 保存の壺は全部出す。ほかの壺は割って、中身をかばんへ
+    const all = pot.in.map(t => itemName(S, t)); if (!all.length) { say(S, '壺は空だ。'); return false; }
+    if (pot.id === 'keep') {
+      let c = 0; while (pot.in.length && stow(S, pot.in[0])) { pot.in.shift(); pot.n++; c++; }
+      say(S, c ? `${all.slice(0, c).join('、')}を取り出した。${pot.in.length ? '残りはかばんに入らない。' : ''}` : 'かばんがいっぱいで取り出せない。', c ? '' : 'bad'); return c > 0;
+    }
+    S.p.inv.splice(S.p.inv.indexOf(pot), 1); charge(S, pot); S.ev.push({ t: 'smash' }); say(S, `壺を割って${all.join('、')}を取り出した。`);
+    const rest = pot.in.filter(t => !stow(S, t)); if (rest.length) { say(S, 'かばんに入らない物は足もとに落ちた。', 'bad'); spill(S, S.p.x, S.p.y, { in: rest }); }
+    pot.in = []; return true;
+  }
+  /* 合成の壺で一度に作れる物。一番強い武器(盾)を土台に、修正値がプラスの余りを足す。
+     use: 入れる物(土台が先)  out: できあがり。得がなければ null */
+  function fusion(S, pot) {
+    if (pot.id !== 'merge' || !known(S, pot) || pot.in.length) return null;
+    const sets = ['weapon', 'shield'].map(k => {
+      const L = S.p.inv.filter(i => ITEMS[i.id].k === k && !i.debt), worth = i => ITEMS[i.id].v + Math.min(0, i.plus);
+      const base = L.sort((a, b) => worth(b) - worth(a) || !!b.eq - !!a.eq)[0];
+      return { base, add: L.filter(i => i !== base && i.plus > 0).sort((a, b) => b.plus - a.plus) };
+    }).filter(s => s.add.length).sort((a, b) => b.add[0].plus - a.add[0].plus);
+    const use = [], out = []; let n = pot.n;
+    for (const { base, add } of sets) { if (n < 2) break; const a = add.slice(0, n - 1); n -= a.length + 1; use.push(base, ...a); out.push({ id: base.id, plus: a.reduce((s, i) => s + i.plus, base.plus) }); }
+    return use.length ? { use, out } : null;
+  }
   function put(S, pot, t) { // 壺に入れる。入れられなければ理由を出して false
-    const no = pot.n <= 0 ? 'この壺はもういっぱいだ。' : !t ? '入れる物がない。' : ITEMS[t.id].k === 'pot' ? '壺の中に壺は入れられない。' : t.eq ? '装備中の物は入れられない。先に外そう。' : '';
+    const no = pot.n <= 0 ? 'この壺はもういっぱいだ。' : !t ? '入れる物がない。' : ITEMS[t.id].k === 'pot' ? '壺の中に壺は入れられない。' : !canPut(S, pot, t) ? '装備中の物は入れられない。先に外そう。' : '';
     if (no) { say(S, no, 'bad'); return false; }
-    const due = S.p.due; charge(S, pot); charge(S, t);
+    const due = S.p.due; charge(S, pot); charge(S, t); if (t.eq) { t.eq = 0; t.wore = 1; }
     S.p.inv.splice(S.p.inv.indexOf(t), 1); pot.n--; say(S, `${itemName(S, t)}を${itemName(S, pot)}に入れた。`); learn(S, pot);
     const d = ITEMS[t.id], base = pot.id === 'merge' && (d.k === 'weapon' || d.k === 'shield') && pot.in.find(i => ITEMS[i.id].k === d.k);
-    if (base) { base.plus = Math.max(-ITEMS[base.id].v, base.plus + t.plus); say(S, `合成されて${itemName(S, base)}になった。`, 'good'); }
+    if (base) { if (t.wore) base.wore = 1; base.plus = Math.max(-ITEMS[base.id].v, base.plus + t.plus); say(S, `合成されて${itemName(S, base)}になった。`, 'good'); }
     else if (pot.id === 'change') {
       let c; do c = newItem(S, ['weapon', 'shield', 'herb', 'letter', 'staff', 'arrow', 'food']); while (c.id === t.id);
       pot.in.push(c); say(S, `中で${itemName(S, c)}に変わった。`, 'good');
@@ -467,12 +498,10 @@
     if (S.p.due > due) say(S, `代金の切手${S.p.due - due}枚が未払いに加わった。`, 'bad');
     return true;
   }
-  function takeOut(S, pot, j) { // 保存の壺から取り出す
-    const t = pot.id === 'keep' && pot.in[j]; if (!t) return false;
-    const st = t.id === 'arrow' && S.p.inv.find(i => i.id === 'arrow' && !i.debt);
-    if (!st && S.p.inv.length >= BAG) { say(S, `かばんがいっぱいで${itemName(S, t)}を取り出せない。`, 'bad'); return false; }
-    pot.in.splice(j, 1); pot.n++; if (st) st.n += t.n; else S.p.inv.push(t);
-    say(S, `${itemName(S, t)}を取り出した。`); return true;
+  function takeOut(S, pot, j) { // 保存の壺から1つ取り出す
+    const t = pot.id === 'keep' && pot.in[j]; if (!t) return false; const name = itemName(S, t);
+    if (!stow(S, t)) { say(S, `かばんがいっぱいで${name}を取り出せない。`, 'bad'); return false; }
+    pot.in.splice(j, 1); pot.n++; say(S, `${name}を取り出した。`); return true;
   }
   function takeOne(S, i) { const it = S.p.inv[i]; if (it.id === 'arrow' && it.n > 1) { const o = { id: 'arrow', n: 1 }; if (it.debt) { o.debt = Math.ceil(it.debt / it.n); it.debt -= o.debt; } it.n--; return o; } S.p.inv.splice(i, 1); return it; }
   function throwItem(S, i, d) {
@@ -681,13 +710,19 @@
         }
         else if (k === 'pot') {
           if (o.j == null && it.n > 0 && p.inv.length > 1) return 'pick'; // まだ何も消費しない
-          if (!put(S, it, p.inv[o.j])) return false;
+          if (!Array.isArray(o.j)) { if (!put(S, it, p.inv[o.j])) return false; break; }
+          const v = t => ITEMS[t.id].v && t.plus != null ? ITEMS[t.id].v : 0; // まとめて入れる。武器と盾は強い物を先に入れて土台にする
+          const L = [...new Set(o.j)].map(j => p.inv[j]).filter(Boolean).sort((a, b) => v(b) - v(a)); let c = 0;
+          for (const t of L) if (put(S, it, t)) c++; else break;
+          if (!c) return false;
         }
         else if (d == null) return false;
         else if (k === 'staff') zap(S, it, d);
         else throwItem(S, o.i, d);
         break;
       }
+      case 'empty': if (!it?.in || !empty(S, it)) return false; break;
+      case 'fuse': { const f = it && fusion(S, it); if (!f) return false; for (const t of f.use) put(S, it, t); empty(S, it); break; }
       case 'out': if (!it?.in || !takeOut(S, it, o.j)) return false; break;
       case 'throw': if (d == null) return false; throwItem(S, o.i, d); break;
       case 'drop': {
@@ -746,5 +781,5 @@
     return { stuck: true };
   }
 
-  root.Engine = { heirloom, power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  root.Engine = { canPut, fusion, heirloom, power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

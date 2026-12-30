@@ -65,6 +65,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 .more div{display:flex;flex-wrap:wrap;gap:6px}.more button{background:var(--ink);color:#fff;border-radius:8px;min-height:44px;padding:0 16px}.more button:first-child{background:var(--red)}
 .more ul{margin:0 0 8px;padding:0;list-style:none}.more li{display:flex;align-items:center;gap:8px;min-height:32px;margin-bottom:4px;font-size:15px}.more li span{flex:1}
 #bag.pick #close{display:block}
+.more button:disabled{background:#9a8f7a!important;cursor:default}.it .no{background:var(--red);min-width:26px;text-align:center;padding:0}
 #over{position:fixed;inset:0;background:var(--rock);display:grid;grid-template-rows:minmax(150px,1fr) auto;overflow:auto;z-index:5}
 #art{width:100%;height:100%;display:block;min-height:0}
 #card{background:var(--paper);padding:22px max(16px,calc(50% - 440px)) 26px}
@@ -75,7 +76,8 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #rec{font-size:15px;margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:2px 22px}
 #how{margin:0 0 12px}#how summary{cursor:pointer;font-weight:800;min-height:32px}
 #how ul{margin:4px 0 0;padding-left:1.3em;font-size:15px}
-@media(max-width:899px),(max-height:500px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}}
+@media(max-width:899px),(max-height:500px){#bag{position:fixed;inset:12% 0 0;z-index:4;border-radius:16px 16px 0 0;box-shadow:0 0 0 100vmax rgba(11,38,40,.6)}#bag:not(.open){display:none}
+#list .more{position:absolute;left:0;right:0;bottom:0;max-height:62%;overflow-y:auto;background:var(--paper);border-top:2px solid var(--ink);padding:12px 14px max(14px,env(safe-area-inset-bottom))}#list .more div button{min-height:52px;flex:1 1 auto}#bag.act #opts,#bag.act #reset{visibility:hidden}}
 @media(min-width:900px) and (min-height:501px){#app{grid-template-columns:minmax(0,1fr) 320px}header{grid-column:1/-1}#bag{grid-area:2/2/4/3}#close,#bBag{display:none}#keys{display:block;color:#cfe5e2;font-size:14px;flex:1}}
 @media(max-height:560px){#dirs{grid-auto-rows:40px}#log li:nth-last-child(n+3){display:none}#acts button{min-height:40px}}
 /* スマホ: 親指の届く下端に、よく使うボタンを大きく並べる。方向ボタンは普段は出さない(盤面を払って動く) */
@@ -124,7 +126,7 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <li>矢は最初から装備しています。「攻撃」を押すと、隣の敵は殴り、一直線上の離れた敵は矢で撃ちます(ボタンが「撃つ」に変わります)。離れた敵をタップしても撃てます。矢を節約したいときは、かばんで矢を外してください。</li>
 <li>草、杖、壺は使うまで正体がわかりません。手紙は最初から本当の名前で出ます。種類と名前の組み合わせは毎回変わります。</li>
 <li>あやしい草は、飲まずに敵へ投げるのも手です。</li>
-<li>壺は、かばんの「入れる」で道具をしまいます。保存の壺だけは後で取り出せます。ほかの壺の中身は、投げて割ると出てきます。</li>
+<li>壺は、かばんの「入れる」で道具をまとめてしまえます。保存の壺は何度でも出し入れでき、ほかの壺は「割って取り出す」で中身がかばんに戻ります。合成の壺は「合成する」を押すと、余った武器や盾の+の数字を一番強い物へまとめて足します。</li>
 <li>歩くとおなかが減り、0になるとHPが減ります。立ち止まりすぎに注意。</li>
 <li>赤い敷物の部屋は店です。拾った切手で買えて、かばんから持ち物を売れます。代金を払わずに店を出ると泥棒です。店主はとても強く、足も速いです。</li>
 <li>地下10階では、小包を番人が守っています。腕を振り上げたら、赤いマスの外へ離れてください。</li>

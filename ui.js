@@ -3,7 +3,7 @@
   const E = window.Engine, { W, H, DIRS, ITEMS, MONS, id } = E, $ = i => document.getElementById(i);
   const cv = $('cv'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const store = { get(k) { try { return JSON.parse(localStorage.getItem('mayoiana.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('mayoiana.' + k) : localStorage.setItem('mayoiana.' + k, JSON.stringify(v)); } catch { } } };
-  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
+  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, picks = [], shown = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
 
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
@@ -43,15 +43,25 @@
   }
   const verb = k => ({ weapon: '装備', shield: '装備', herb: '飲む', letter: '読む', staff: '振る', arrow: '撃つ', food: '食べる', pot: '入れる' })[k];
   const potPick = () => pickFor >= 0 && ITEMS[S.p.inv[pickFor]?.id]?.k === 'pot';
+  const fuse = it => it.in ? E.fusion(S, it) : null;
+  // スマホでは操作ボタンをかばんの下端に固定し、選んだ行が隠れないようにずらす。PCでは行のすぐ下に開く
+  function dock() {
+    const L = $('list'), m = L.querySelector('.more'), row = L.querySelector('[aria-expanded=true]'), fix = m && getComputedStyle(m).position === 'absolute';
+    $('bag').classList.toggle('act', !!fix); L.style.paddingBottom = fix ? m.offsetHeight + 'px' : ''; if (sel === shown) return; shown = sel; if (!row || !m) return;
+    if (!fix) return m.scrollIntoView({ block: 'nearest' });
+    const r = row.getBoundingClientRect(), top = L.getBoundingClientRect().top, low = m.getBoundingClientRect().top;
+    if (r.bottom > low - 4) L.scrollTop += r.bottom - low + 4; else if (r.top < top) L.scrollTop -= top - r.top;
+  }
   function bag() {
-    const inv = S.p.inv; $('cnt').textContent = slotFor >= 0 ? '枠に入れる道具を選ぶ' : potPick() ? '入れる物を選ぶ' : pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
+    const inv = S.p.inv; if (!potPick()) picks = []; $('cnt').textContent = slotFor >= 0 ? '枠に入れる道具を選ぶ' : potPick() ? `入れる物を選ぶ ${picks.length}/${inv[pickFor].n}` : pickFor >= 0 ? '対象を選ぶ' : `${inv.length}/${E.BAG}`; if (sel >= inv.length) sel = -1;
     $('bag').classList.toggle('pick', potPick()); $('close').textContent = potPick() ? 'やめる' : '閉じる';
     const focus = document.activeElement?.closest?.('#list') && document.activeElement.dataset.f;
     $('list').innerHTML = inv.map((it, i) => {
       const d = ITEMS[it.id], kn = E.known(S, it);
-      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}"${slotFor >= 0 && !canSlot(it) ? ' disabled' : ''}>${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq || i === arrows() && !S.p.nobow ? '<em>装備中</em>' : ''}</button>` +
-        (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[...(it.id === 'ward' ? [] : [['use', it.eq ? '外す' : verb(d.k)]]), ...(i === arrows() ? [['bow', S.p.nobow ? '装備' : '外す']] : []), ...(L => it.id === 'ward' ? L.reverse() : L)([['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く']]), ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
-    }).join('');
+      return `<button class="it" data-i="${i}" data-f="i${i}" aria-expanded="${i === sel}"${slotFor >= 0 && !canSlot(it) || potPick() && !E.canPut(S, inv[pickFor], it) ? ' disabled' : ''}>${svgSprite(d.k)}<span class="${kn ? '' : 'un'}">${E.itemName(S, it)}${might(it) ? ` <small>${might(it)}</small>` : ''}</span>${picks.includes(i) ? `<em class="no">${picks.indexOf(i) + 1}</em>` : ''}${it.debt ? `<em class="debt">未払い ${it.debt}枚</em>` : ''}${it.eq || i === arrows() && !S.p.nobow ? '<em>装備中</em>' : ''}</button>` +
+        (i === sel ? `<div class="more"><p>${kn ? d.d : d.k === 'pot' ? 'まだ正体がわからない。何か入れるとわかる。' : 'まだ正体がわからない。'}${fuse(it) ? `<br><b>${fuse(it).out.map(t => E.itemName(S, t)).join('、')}ができる。</b>` : ''}</p>${it.in?.length ? `<ul>${it.in.map((t, j) => `<li><span>${E.itemName(S, t)}</span>${it.id === 'keep' ? `<button data-a="out" data-j="${j}" data-f="out${j}">取り出す</button>` : ''}</li>`).join('')}</ul>` : ''}<div>${[...(it.id === 'ward' ? [] : d.k === 'pot' ? [...(fuse(it) ? [['fuse', '合成する']] : []), ...(it.n > 0 ? [['use', '入れる']] : []), ...(it.in.length ? [['empty', it.id === 'keep' ? '全部出す' : '割って取り出す']] : [])] : [['use', it.eq ? '外す' : verb(d.k)]]), ...(i === arrows() ? [['bow', S.p.nobow ? '装備' : '外す']] : []), ...(L => it.id === 'ward' ? L.reverse() : L)([['throw', '投げる'], ['drop', it.debt ? '置いて返す' : '置く']]), ...(E.trading(S) && !it.debt && !it.eq ? [['sell', it.in?.length ? '売る' : `売る ${E.sellPrice(it)}枚`]] : [])].map(([a, t]) => `<button data-a="${a}" data-f="${a}">${t}</button>`).join('')}</div></div>` : '');
+    }).join('') + (potPick() ? `<div class="more"><div><button data-a="put" data-f="put"${picks.length ? '' : ' disabled'}>${picks.length ? `${picks.length}個入れる` : '入れる物を選ぼう'}</button></div></div>` : '');
+    dock();
     if (focus) $('list').querySelector(`[data-f="${focus}"]`)?.focus();
   }
   const openBag = v => { $('bag').classList.toggle('open', v); if (!v) slotFor = -1; if (!v && potPick()) pickFor = -1; if (!v && pickFor >= 0) { const i = pickFor; pickFor = -1; run({ a: 'use', i, j: i }); } if (!v) { sel = -1; bag(); document.activeElement?.blur(); } };
@@ -75,7 +85,7 @@
   function spend(a, i) { // 使う・投げる・置く。方向や対象が要るときは続けて聞く
     const k = ITEMS[S.p.inv[i].id].k;
     if (a === 'throw' || a === 'use' && (k === 'staff' || k === 'arrow')) { openBag(false); fire(a, i); return; }
-    if (run({ a, i }) === 'pick') { pickFor = i; sel = -1; $('bag').classList.add('open'); bag(); $('list').querySelector('button')?.focus(); return; }
+    if (run({ a, i }) === 'pick') { pickFor = i; sel = -1; picks = []; $('bag').classList.add('open'); bag(); $('list').querySelector('button:enabled')?.focus(); return; }
     openBag(false);
   }
   $('list').onclick = e => {
@@ -83,10 +93,12 @@
     if (b.dataset.i) {
       const i = +b.dataset.i;
       if (slotFor >= 0) { const q = S.p.quick ||= [], k = S.p.inv[i].id, o = q.indexOf(k); if (o >= 0) q[o] = null; q[slotFor] = k; openBag(false); slots(); save(); return; }
-      if (pickFor >= 0) { if (i === pickFor) { if (potPick()) openBag(false); return; } const k = pickFor; pickFor = -1; run({ a: 'use', i: k, j: i }); openBag(false); return; }
+      if (potPick()) { const at = picks.indexOf(i); if (at >= 0) picks.splice(at, 1); else if (picks.length < S.p.inv[pickFor].n) picks.push(i); bag(); return; }
+      if (pickFor >= 0) { if (i === pickFor) return; const k = pickFor; pickFor = -1; run({ a: 'use', i: k, j: i }); openBag(false); return; }
       sel = sel === i ? -1 : i; bag(); return;
     }
     const i = sel, a = b.dataset.a;
+    if (a === 'put') { const k = pickFor, j = picks; pickFor = -1; run({ a: 'use', i: k, j }); openBag(false); return; }
     if (a === 'bow') { S.p.nobow = S.p.nobow ? 0 : 1; tell(S.p.nobow ? '矢を外した。攻撃ボタンでは撃たない。' : '矢を装備した。離れた敵は攻撃ボタンで撃てる。'); save(); return; }
     if (b.dataset.j) { run({ a, i, j: +b.dataset.j }); openBag(false); return; }
     spend(a, i);
@@ -261,7 +273,7 @@
     if (!$('over').hidden) { if (on === 'ok') (f?.closest?.('#go button') || $($('plus').hidden ? 'neww' : 'plus')).click(); return; }
     const inBag = $('bag').classList.contains('open') || f?.closest?.('#bag');
     if (on === 'back') { if (trip) trip = null; else if (aim) unaim(); else if (inBag) openBag(false); else rest(); return; }
-    if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a=use]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
+    if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
     const p = S.p;
     if (on === 'ok') { if (aim) return; if (!$('sBuy').hidden && !$('shop').hidden) { if (!$('sBuy').disabled) deal('buy'); else tell('切手が足りない。'); } else if (!$('sPay').hidden && !$('shop').hidden && !$('sPay').disabled) deal('pay'); else if (p.x === S.stairs.x && p.y === S.stairs.y && !danger()) stairs(); else strike(); }
     else if (on === 'explore') explore(); else if (on === 'wait') act('wait'); else if (on === 'shoot') shoot(); else if (on === 'stairs') stairs(); else if (on === 'mute') flipMute();
