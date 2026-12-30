@@ -2,19 +2,23 @@
    状態 S は素の JSON。act(S, 行動) が唯一の更新口で、乱数も S.r に持つため再現できる。
    バランス調整は ITEMS / MONS / 定数だけで済むようにしてある。 */
 (function (root) {
-  const W = 46, H = 31, CW = 15, CH = 10, GOAL = 10, BAG = 20;
+  const W = 46, H = 31, CW = 15, CH = 10, GOAL = 10, LAST = 30, BAG = 20;
+  const BOSS = { 10: 'warden', 20: 'mirror', 30: 'lord' }, GATES = [10, 15, 20, 25]; // 番人のいる階 / 帰るか進むかを選べる階
   const DIRS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 
   // k: 種類 / p: 店での値段(切手の枚数) / w: 出現の重み / v: 強さ
   const ITEMS = {
-    knife: { k: 'weapon', name: 'ペーパーナイフ', p: 60, v: 2, w: 5, d: '封筒を開けるための小刀。ないよりはまし。' },
-    baton: { k: 'weapon', name: '樫の警棒', p: 160, v: 4, w: 5, d: 'よくしなる棒。' },
+    knife: { k: 'weapon', name: 'ペーパーナイフ', p: 60, v: 2, w: 5, max: 10, d: '封筒を開けるための小刀。ないよりはまし。' },
+    baton: { k: 'weapon', name: '樫の警棒', p: 160, v: 4, w: 5, max: 10, d: 'よくしなる棒。' },
     sword: { k: 'weapon', name: '鉄の剣', p: 400, v: 7, w: 3, min: 3, d: '頼りになる剣。' },
     shears: { k: 'weapon', name: '大裁ちばさみ', p: 800, v: 10, w: 1, min: 5, d: '荷ひもも鎧も断つ。' },
-    bagsh: { k: 'shield', name: '革かばんの盾', p: 60, v: 2, w: 5, d: 'かばんのふたを腕に巻いたもの。' },
-    wood: { k: 'shield', name: '木箱の盾', p: 160, v: 4, w: 5, d: '小包の木箱を割って作った盾。' },
+    cutter: { k: 'weapon', name: '封切りの大剣', p: 1500, v: 14, w: 2, min: 11, d: 'どんな封も断ち切る大剣。地下11階から先にだけある。' },
+    bagsh: { k: 'shield', name: '革かばんの盾', p: 60, v: 2, w: 5, max: 10, d: 'かばんのふたを腕に巻いたもの。' },
+    wood: { k: 'shield', name: '木箱の盾', p: 160, v: 4, w: 5, max: 10, d: '小包の木箱を割って作った盾。' },
     iron: { k: 'shield', name: '鉄の盾', p: 400, v: 7, w: 3, min: 3, d: '重いが固い。' },
     scale: { k: 'shield', name: '鱗の盾', p: 800, v: 10, w: 1, min: 5, d: '大トカゲの鱗を重ねた盾。' },
+    fireg: { k: 'shield', name: '火よけの盾', p: 1300, v: 11, w: 3, min: 11, fire: 1, d: '火と爆発のダメージを半分にする。合成の壺でほかの盾に足すと、その効果も移る。' },
+    steel: { k: 'shield', name: '鋼の盾', p: 1600, v: 14, w: 2, min: 16, d: '曇りのない鋼の盾。地下16階から先にだけある。' },
     heal: { k: 'herb', name: 'いやし草', p: 60, w: 16, d: 'HPを30回復。満タンなら最大HP+2。' },
     full: { k: 'herb', name: '特効草', p: 150, w: 6, d: 'HPを全回復。満タンなら最大HP+4。' },
     power: { k: 'herb', name: 'ちから草', p: 240, w: 4, d: 'ちからが1上がる。' },
@@ -28,6 +32,7 @@
     ident: { k: 'letter', name: '鑑定の手紙', p: 60, w: 9, pick: 1, d: '持ち物をひとつ見分ける。' },
     edge: { k: 'letter', name: '剣みがきの手紙', p: 180, w: 7, d: '装備中の武器が+1。' },
     guard: { k: 'letter', name: '盾みがきの手紙', p: 180, w: 7, d: '装備中の盾が+1。' },
+    seal: { k: 'letter', name: 'さび止めの手紙', p: 400, w: 5, min: 11, d: '装備中の盾が、二度とさびなくなる。引き継いだ後も続く。' },
     light: { k: 'letter', name: '見取り図の手紙', p: 80, w: 6, d: 'フロアの地図がわかる。' },
     bolt: { k: 'letter', name: 'いかずちの手紙', p: 150, w: 5, d: '見えている敵すべてに25ダメージ。' },
     lull: { k: 'letter', name: '子守唄の手紙', p: 120, w: 5, d: '見えている敵すべてを眠らせる。' },
@@ -47,7 +52,8 @@
     bread: { k: 'food', name: 'パン', p: 40, v: 50, w: 12, d: '満腹度が50回復。' },
     bigbread: { k: 'food', name: '大きなパン', p: 80, v: 100, w: 4, d: '満腹度が100回復。' },
     stamp: { k: 'money', name: '切手', w: 0, d: '' },
-    parcel: { k: 'goal', name: '宛先不明の小包', w: 0, d: '' }
+    parcel: { k: 'goal', name: '宛先不明の小包', w: 0, d: '' },
+    crown: { k: 'goal', name: 'はじまりの消印', w: 0, d: '' }
   };
   // 正体不明の間の名前。手紙は読む以外の選択がなく、不明でも迷いどころにならないので最初から本当の名前で出す
   const FAKE = {
@@ -55,7 +61,7 @@
     staff: ['樫の杖', '竹の杖', '骨の杖', '真鍮の杖', '曲がった杖', 'ガラスの杖'],
     pot: ['素焼きの壺', '青磁の壺', '黒い壺', 'ひび入りの壺', 'しま模様の壺', 'ふたつきの壺']
   };
-  // sp: 1ターンの行動回数 / f: 出現階 [最小, 最大]
+  // sp: 1ターンの行動回数 / f: 出現階 [最小, 最大] / deep: 地下11階から先の出現階(下るほど強くなる)
   const MONS = {
     slug: { name: 'ヌメコロ', hp: 6, atk: 3, def: 0, exp: 3, f: [1, 3] },
     bat: { name: 'よいどれコウモリ', hp: 5, atk: 4, def: 1, exp: 4, f: [1, 4], ab: 'erratic', d: 'ふらふら飛ぶ' },
@@ -63,17 +69,26 @@
     goat: { name: '手紙くいヤギ', hp: 14, atk: 5, def: 3, exp: 12, f: [3, 7], ab: 'eat', d: '手紙を食べて逃げる' },
     weasel: { name: '矢いたち', hp: 14, atk: 6, def: 3, exp: 14, f: [3, 7], ab: 'shoot', d: '遠くから矢を撃つ' },
     jelly: { name: 'ちぎれゼリー', hp: 18, atk: 6, def: 1, exp: 12, f: [4, 7], ab: 'split', d: '殴ると分裂する' },
-    imp: { name: 'さび小僧', hp: 19, atk: 7, def: 5, exp: 18, f: [4, 8], ab: 'rust', d: '盾をさびさせる' },
+    imp: { name: 'さび小僧', hp: 19, atk: 7, def: 5, exp: 18, f: [4, 8], deep: [11, 24], ab: 'rust', d: '盾をさびさせる' },
     crab: { name: 'よろいガニ', hp: 20, atk: 10, def: 14, exp: 28, f: [5, 9], d: 'とにかく固い' },
-    owl: { name: 'ねむりフクロウ', hp: 25, atk: 9, def: 6, exp: 32, f: [6, 9], ab: 'sleep', d: '眠りをさそう' },
-    wolf: { name: 'はやて狼', hp: 26, atk: 9, def: 6, exp: 38, f: [6, 10], sp: 2, d: '2回行動' },
-    lizard: { name: '火ふきトカゲ', hp: 42, atk: 14, def: 9, exp: 60, f: [8, 10], ab: 'fire', d: '遠くから火をふく' },
-    golem: { name: '石の番人', hp: 52, atk: 17, def: 11, exp: 75, f: [8, 10], d: '一撃が重い' },
-    warden: { name: '小包の番人', hp: 150, atk: 20, def: 9, exp: 0, f: [99, 99], d: '腕を振り上げたら離れる' },
+    owl: { name: 'ねむりフクロウ', hp: 25, atk: 9, def: 6, exp: 32, f: [6, 9], deep: [11, 20], ab: 'sleep', d: '眠りをさそう' },
+    wolf: { name: 'はやて狼', hp: 26, atk: 9, def: 6, exp: 38, f: [6, 10], deep: [11, 22], sp: 2, d: '2回行動' },
+    lizard: { name: '火ふきトカゲ', hp: 42, atk: 14, def: 9, exp: 60, f: [8, 10], deep: [11, 17], ab: 'fire', fire: [10, 15], d: '遠くから火をふく' },
+    golem: { name: '石の番人', hp: 52, atk: 17, def: 11, exp: 75, f: [8, 10], deep: [11, 17], d: '一撃が重い' },
+    crow: { name: '荷ぬすみ鴉', hp: 38, atk: 18, def: 10, exp: 110, f: [99, 99], deep: [11, 22], ab: 'steal', d: '道具を盗んで逃げる。倒せば取り返せる' },
+    knight: { name: '封蝋の騎士', hp: 55, atk: 23, def: 13, exp: 170, f: [99, 99], deep: [13, 30], ab: 'parry', d: '矢を弾く' },
+    lamp: { name: '呼び子ランプ', hp: 36, atk: 16, def: 9, exp: 140, f: [99, 99], deep: [12, 30], ab: 'call', d: '仲間を呼ぶ。先に倒す' },
+    bomb: { name: '爆弾だるま', hp: 45, atk: 19, def: 10, exp: 130, f: [99, 99], deep: [14, 30], ab: 'burst', d: '倒すと爆発する。離れて倒す' },
+    ogre: { name: '鬼がわら', hp: 80, atk: 32, def: 12, exp: 230, f: [99, 99], deep: [17, 30], d: '一撃がとても重い' },
+    drake: { name: '大火竜', hp: 90, atk: 29, def: 14, exp: 300, f: [99, 99], deep: [19, 30], ab: 'fire', fire: [22, 30], d: '離れていると強い火をふく' },
+    warden: { boss: 1, name: '小包の番人', hp: 150, atk: 20, def: 9, exp: 0, f: [99, 99], d: '腕を振り上げたら離れる' },
+    mirror: { boss: 1, name: '鏡の番人', hp: 250, atk: 34, def: 13, exp: 0, f: [99, 99], d: '鏡を構えている間は攻撃しない' },
+    lord: { boss: 1, name: '迷い穴の主', hp: 300, atk: 36, def: 15, exp: 0, f: [99, 99], d: '赤い線の上から外れる' },
     keeper: { name: '店主', hp: 160, atk: 32, def: 13, exp: 300, f: [99, 99], sp: 2, d: '怒らせてはいけない' }
   };
   const TRAPS = { pit: '落とし穴', mine: '地雷', dart: '矢のわな', spin: '回転床', gas: '眠りガス', warp: 'ワープ床', rust: 'さび水' };
-  const NEED = [0, 0, 10, 26, 52, 92, 150, 235, 350, 500, 690, 930, 1230, 1600, 2050, 2600, 3300, 4200, 5300, 6700, 8500];
+  const NEED = [0, 0, 10, 26, 52, 92, 150, 235, 350, 500, 690, 930, 1230, 1600, 2050, 2600, 3300, 4200, 5300, 6700, 8500], MAXLV = 40;
+  for (let n = 21; n <= MAXLV; n++) NEED[n] = Math.round(NEED[n - 1] + 1800 * Math.pow(1.12, n - 20));
 
   /* ---- 乱数と小物 ---- */
   function rnd(S) {
@@ -105,7 +120,7 @@
     if (d.k === 'money') return `${d.name} ${it.n}枚`;
     if (d.k === 'arrow') return `${d.name} ${it.n}本`;
     if (!known(S, it)) return S.fake[it.id] + (d.k === 'pot' ? `[${it.n}]` : '');
-    if (d.k === 'weapon' || d.k === 'shield') return d.name + (it.plus ? (it.plus > 0 ? '+' : '') + it.plus : '');
+    if (d.k === 'weapon' || d.k === 'shield') return d.name + (it.plus ? (it.plus > 0 ? '+' : '') + it.plus : '') + (it.coat || it.fire ? `(${[it.coat && 'さびない', it.fire && '火よけ'].filter(Boolean).join('・')})` : '');
     if (d.k === 'staff' || d.k === 'pot') return `${d.name}[${it.n}]`;
     return d.name;
   }
@@ -144,22 +159,24 @@
 
   /* ---- 生成 ---- */
   function newItem(S, only) {
-    const pool = Object.entries(ITEMS).filter(([, d]) => d.w && (!d.min || S.floor >= d.min) && (!only || only.includes(d.k)));
+    const pool = Object.entries(ITEMS).filter(([, d]) => d.w && (!d.min || S.floor >= d.min) && (!d.max || S.floor <= d.max) && (!only || only.includes(d.k)));
     let t = rnd(S) * pool.reduce((a, [, d]) => a + d.w, 0), key = pool[0][0];
     for (const [k, d] of pool) { t -= d.w; if (t < 0) { key = k; break; } }
     return makeItem(S, key);
   }
   function makeItem(S, key) {
     const k = ITEMS[key].k, it = { id: key };
-    if (k === 'weapon' || k === 'shield') it.plus = rnd(S) < .45 ? ri(S, -1, 2) : 0;
+    if (k === 'weapon' || k === 'shield') { it.plus = rnd(S) < .45 ? ri(S, -1, 2) : 0; if (S.floor > GOAL) it.plus += ri(S, 0, 1 + ((S.floor - GOAL) / 5 | 0)); } // 深いほど良い物が落ちている
     if (k === 'staff') it.n = ri(S, 4, 7);
     if (k === 'arrow') it.n = ri(S, 10, 20);
     if (k === 'pot') { it.n = ri(S, 3, 5); it.in = []; } // n: 残り容量
     return it;
   }
-  function newMon(S, x, y, kind) {
-    if (!kind) kind = pick(S, Object.keys(MONS).filter(k => S.floor >= MONS[k].f[0] && S.floor <= MONS[k].f[1]));
-    const m = { u: S.uid++, k: kind, x, y, hp: MONS[kind].hp, mhp: MONS[kind].hp, sleep: 0, conf: 0, slow: 0, dir: 4 };
+  const kinds = f => Object.keys(MONS).filter(k => { const r = f > GOAL ? MONS[k].deep : MONS[k].f; return r && f >= r[0] && f <= r[1]; });
+  function newMon(S, x, y, kind, floor = S.floor) {
+    if (!kind) kind = pick(S, kinds(floor));
+    const K = MONS[kind], up = floor > GOAL && K.deep ? floor - K.deep[0] + 1 : 0, hp = Math.round(K.hp * (1 + up * .04)); // 地下11階から先は1階ごとに強くなる
+    const m = { u: S.uid++, k: kind, x, y, hp, mhp: hp, sleep: 0, conf: 0, slow: 0, dir: 4 }; if (up) m.up = up;
     S.mons.push(m); return m;
   }
   function freeTile(S, test) {
@@ -204,23 +221,23 @@
         for (let y = m; y < q.y; y++) dig(x2, y, 2);
       }
     }
-    if (S.floor >= 2 && S.floor < GOAL) { // 4階続けて店がなければ、次は必ず開こうとする
+    if (S.floor >= 2 && !BOSS[S.floor]) { // 4階続けて店がなければ、次は必ず開こうとする
       if (rnd(S) < SHOP_RATE || (S.noshop || 0) >= 4) openShop(S);
       S.noshop = S.shop ? 0 : (S.noshop || 0) + 1;
     }
     Object.assign(S.p, freeTile(S));
     const home = roomOf(S, S.p.x, S.p.y), far = (x, y) => roomOf(S, x, y) !== home;
     const st = freeTile(S, far);
-    if (S.floor < GOAL) S.stairs = st; else newMon(S, st.x, st.y, 'warden').sleep = 999; // 小包は番人が持っている
+    if (!BOSS[S.floor]) S.stairs = st; else newMon(S, st.x, st.y, BOSS[S.floor]).sleep = 999; // 小包も、先へ進む階段も、番人を倒すまで出ない
     for (let n = ri(S, 5, 8), it; n > 0;) { const t = freeTile(S); it = newItem(S); if (t) S.items.push({ ...t, it }); if (ITEMS[it.id].k !== 'pot') n--; } // 壺は個数に数えない(ほかの道具を減らさない)
     for (let n = ri(S, 2, 4); n--;) { const t = freeTile(S); if (t) S.items.push({ ...t, it: stamps(S) }); }
     // 食料の救済: 3階続けて出なければ必ず置く
     S.nofood = S.items.some(o => ITEMS[o.it.id].k === 'food') ? 0 : S.nofood + 1;
     if (S.nofood >= 2) { const t = freeTile(S); if (t) S.items.push({ ...t, it: makeItem(S, 'bread') }); S.nofood = 0; }
-    for (let n = ri(S, 1, 2 + (S.floor >> 1)); n--;) { const t = freeTile(S); if (t) S.traps.push({ ...t, t: pick(S, Object.keys(TRAPS).filter(k => k !== 'pit' || S.floor < GOAL)), seen: 0 }); }
-    for (let n = ri(S, 4, 5 + (S.floor >> 2)); n--;) { const t = freeTile(S, far); if (t) newMon(S, t.x, t.y).sleep = rnd(S) < .45 ? 999 : 0; }
+    for (let n = ri(S, 1, 2 + (Math.min(S.floor, 14) >> 1)); n--;) { const t = freeTile(S); if (t) S.traps.push({ ...t, t: pick(S, Object.keys(TRAPS).filter(k => k !== 'pit' || !BOSS[S.floor] && !GATES.includes(S.floor))), seen: 0 }); }
+    for (let n = ri(S, 4, 5 + (Math.min(S.floor, 16) >> 2)); n--;) { const t = freeTile(S, far); if (t) newMon(S, t.x, t.y).sleep = rnd(S) < .45 ? 999 : 0; }
     if (S.floor >= 3 && rnd(S) < .18) {
-      const c = S.rooms.map((_, i) => i).filter(i => i !== home && !(S.shop && S.shop.room === i) && !S.mons.some(m => m.k === 'warden' && roomOf(S, m.x, m.y) === i));
+      const c = S.rooms.map((_, i) => i).filter(i => i !== home && !(S.shop && S.shop.room === i) && !S.mons.some(m => MONS[m.k].boss && roomOf(S, m.x, m.y) === i));
       S.house = pick(S, c); const inH = (x, y) => roomOf(S, x, y) === S.house;
       for (let n = 8; n--;) { const t = freeTile(S, inH); if (t) newMon(S, t.x, t.y).sleep = 999; }
       for (let n = 5; n--;) { const t = freeTile(S, inH); if (t) S.items.push({ ...t, it: newItem(S) }); }
@@ -295,7 +312,7 @@
   // クリア後に次の冒険へ持っていく武器と盾。装備中の物が先頭。壺の中の物も含み、未払いの品は除く
   function heirloom(S) {
     const L = S.p.inv.flatMap(i => i.debt ? [] : [i, ...(i.in || [])]).filter(i => ['weapon', 'shield'].includes(ITEMS[i.id].k));
-    return { loop: (S.loop || 1) + 1, gear: L.sort((a, b) => !!b.eq - !!a.eq || ITEMS[b.id].v + b.plus - ITEMS[a.id].v - a.plus).slice(0, BAG - 4).map(i => ({ id: i.id, plus: i.plus, eq: i.eq ? 1 : 0 })) };
+    return { loop: (S.loop || 1) + 1, gear: L.sort((a, b) => !!b.eq - !!a.eq || ITEMS[b.id].v + b.plus - ITEMS[a.id].v - a.plus).slice(0, BAG - 4).map(i => ({ id: i.id, plus: i.plus, eq: i.eq ? 1 : 0, ...(i.coat && { coat: 1 }), ...(i.fire && { fire: 1 }) })) };
   }
   function create(seed, from) { // from: heirloom の値。強くてニューゲーム
     const S = {
@@ -324,16 +341,23 @@
     if (S.p.hp <= 0) die(S, cause);
   }
   function levelUp(S) { const p = S.p; p.lv++; const g = ri(S, 4, 6); p.mhp += g; p.hp += g; say(S, `レベルが${p.lv}に上がった!`, 'good'); S.ev.push({ t: 'lv', x: p.x, y: p.y }); }
-  function gain(S, e) { S.p.exp += e; while (S.p.lv < 20 && S.p.exp >= NEED[S.p.lv + 1]) levelUp(S); }
+  function gain(S, e) { S.p.exp += e; while (S.p.lv < MAXLV && S.p.exp >= NEED[S.p.lv + 1]) levelUp(S); }
   function hit(S, m, n) {
     if (calm(S, m)) enrage(S, '店主が怒った!');
+    if (m.guard && !m.sleep) { const r = Math.ceil(n * .6); say(S, `鏡にはね返されて${r}ダメージ!`, 'bad'); harm(S, r, '鏡の番人にはね返され'); return; }
     m.hp -= n; if (m.sleep) m.sleep = 0;
     S.ev.push({ t: 'num', x: m.x, y: m.y, n });
     const D = MONS[m.k];
     if (m.hp <= 0) {
       S.ev.push({ t: 'poof', x: m.x, y: m.y }); say(S, `${D.name}に${n}ダメージ。倒した!`);
-      S.mons = S.mons.filter(o => o !== m); S.kills++; if (!m.hunt) gain(S, D.exp);
-      if (m.k === 'warden') { const it = { id: 'parcel' }; if (!place(S, m.x, m.y, it)) S.items.unshift({ x: m.x, y: m.y, it }); say(S, '番人が小包を落とした!', 'good'); return; }
+      S.mons = S.mons.filter(o => o !== m); S.kills++; if (!m.hunt) gain(S, Math.round(D.exp * (1 + (m.up || 0) * .08)));
+      if (m.loot) { place(S, m.x, m.y, m.loot); say(S, `${itemName(S, m.loot)}を取り返した。`, 'good'); }
+      if (D.ab === 'burst') { S.ev.push({ t: 'flash' }); say(S, `${D.name}が爆発した!`, 'bad'); S.mons.filter(o => dist(o, m) <= 1).forEach(o => hit(S, o, 20)); if (dist(m, S.p) <= 1) harm(S, burn(S, ri(S, 20, 27)), `${D.name}の爆発に巻きこまれ`); }
+      if (m.k === 'mirror') { // 倒した所に階段が開く
+        const t = spot(S, m.x, m.y) || S.p; S.stairs = { x: t.x, y: t.y }; S.seen[id(t.x, t.y)] = 1; say(S, '鏡が割れ、階段が現れた!', 'good');
+        for (const k of ['seal', 'steel']) place(S, m.x, m.y, makeItem(S, k)); return;
+      }
+      if (D.boss) { const it = { id: m.k === 'lord' ? 'crown' : 'parcel' }; if (!place(S, m.x, m.y, it)) S.items.unshift({ x: m.x, y: m.y, it }); say(S, m.k === 'lord' ? '主が「はじまりの消印」を落とした!' : '番人が小包を落とした!', 'good'); return; }
       if (m.k === 'keeper') S.shop = null;
       if (m.hunt) return; // 見回りは稼ぎにならない
       if (rnd(S) < .1) place(S, m.x, m.y, newItem(S)); else if (rnd(S) < .12) place(S, m.x, m.y, stamps(S));
@@ -344,6 +368,11 @@
       const t = near(S, m.x, m.y);
       if (t) { const c = newMon(S, t.x, t.y, m.k); c.hp = Math.ceil(m.hp / 2); m.hp = c.hp; say(S, `${D.name}はちぎれて増えた!`, 'bad'); }
     }
+  }
+  const burn = (S, n) => { const s = eq(S, 'shield'); return s && (s.fire || ITEMS[s.id].fire) ? Math.ceil(n / 2) : n; }; // 火と爆発。火よけの盾だけが効く
+  function spot(S, x, y) { // 階段を置ける、近い床
+    for (let r = 0; r < 6; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && open(S, x + i, y + j) && !itemAt(S, x + i, y + j) && !trapAt(S, x + i, y + j)) return { x: x + i, y: y + j };
+    return null;
   }
   function near(S, x, y) { // 隣の空きマス
     for (const d of shuffle(S, [0, 1, 2, 3, 4, 5, 6, 7])) if (pass(S, x, y, d)) {
@@ -393,7 +422,7 @@
       case 'full': heal(S, 999, 4); break;
       case 'power': p.str++; say(S, 'ちからが1上がった。', 'good'); break;
       case 'life': p.mhp += 6; p.hp += 6; say(S, '最大HPが6上がった。', 'good'); break;
-      case 'wise': p.exp = Math.max(p.exp, NEED[Math.min(20, p.lv + 1)]); levelUp(S); break;
+      case 'wise': p.exp = Math.max(p.exp, NEED[Math.min(MAXLV, p.lv + 1)]); levelUp(S); break;
       case 'haste': p.haste = 30; say(S, '足が軽くなった!', 'good'); break;
       case 'warp': warpTo(S, p); say(S, '別の場所へ飛んだ。'); break;
       case 'poison': p.str = Math.max(-3, p.str - 1); say(S, '体がしびれる。ちからが1下がった。', 'bad'); harm(S, 5, 'どく草にあたり'); break;
@@ -402,15 +431,15 @@
     }
   }
   // 番人は眠りと混乱が短く、のろま・転送は効かない
-  const tough = (S, m) => { if (m.k !== 'warden') return false; say(S, '番人には効かない!', 'bad'); return true; };
-  const span = (m, n) => m.k === 'warden' ? 4 : n;
+  const tough = (S, m) => { if (!MONS[m.k].boss) return false; say(S, `${MONS[m.k].name}には効かない!`, 'bad'); return true; };
+  const span = (m, n) => MONS[m.k].boss ? 4 : n;
   // 立入禁止の手紙は、上に立ったまま攻撃すると破れる
   function tear(S) { if (!warded(S)) return; S.items = S.items.filter(o => o !== itemAt(S, S.p.x, S.p.y)); say(S, '攻撃したので、足もとの「立入禁止の手紙」が破れた。', 'bad'); }
   function splash(S, it, m) { // 草を敵に当てた
     const n = MONS[m.k].name;
     switch (it.id) {
       case 'heal': case 'full': case 'life': m.hp = m.mhp; say(S, `${n}は元気になった。`, 'bad'); break;
-      case 'poison': m.weak = 1; if (m.k !== 'warden') m.slow = 1; say(S, `${n}は弱った。`, 'good'); break;
+      case 'poison': m.weak = 1; if (!MONS[m.k].boss) m.slow = 1; say(S, `${n}は弱った。`, 'good'); break;
       case 'sleepy': m.sleep = span(m, 15); say(S, `${n}は眠った。`, 'good'); break;
       case 'dizzy': m.conf = span(m, 15); say(S, `${n}は混乱した。`, 'good'); break;
       case 'warp': if (tough(S, m)) break; warpTo(S, m); say(S, `${n}はどこかへ飛んでいった。`, 'good'); break;
@@ -427,6 +456,7 @@
         const e = eq(S, it.id === 'edge' ? 'weapon' : 'shield');
         if (e) { e.plus++; say(S, `${itemName(S, e)}になった。`, 'good'); } else say(S, '装備していないので何も起きなかった。'); break;
       }
+      case 'seal': { const e = eq(S, 'shield'); if (e) { e.coat = 1; say(S, `${itemName(S, e)}になった。`, 'good'); } else say(S, '盾を装備していないので何も起きなかった。'); break; }
       case 'light': S.seen.fill(1); say(S, 'フロアの見取り図が頭に入った。', 'good'); break;
       case 'bolt': say(S, 'いかずちが走る!'); S.ev.push({ t: 'flash' }); if (foes(S).length) tear(S); foes(S).forEach(m => hit(S, m, 25)); break;
       case 'lull': foes(S).forEach(m => m.sleep = span(m, 15)); say(S, 'やさしい歌が聞こえる……', 'good'); break;
@@ -471,6 +501,7 @@
     const rest = pot.in.filter(t => !stow(S, t)); if (rest.length) { say(S, 'かばんに入らない物は足もとに落ちた。', 'bad'); spill(S, S.p.x, S.p.y, { in: rest }); }
     pot.in = []; return true;
   }
+  const traits = (o, i) => { if (i.coat) o.coat = 1; if ((i.fire || ITEMS[i.id].fire) && !ITEMS[o.id].fire) o.fire = 1; }; // i の効果を o に移す
   /* 合成の壺で一度に作れる物。一番強い武器(盾)を土台に、修正値がプラスの余りを足す。
      use: 入れる物(土台が先)  out: できあがり。得がなければ null */
   function fusion(S, pot) {
@@ -478,10 +509,11 @@
     const sets = ['weapon', 'shield'].map(k => {
       const L = S.p.inv.filter(i => ITEMS[i.id].k === k && !i.debt), worth = i => ITEMS[i.id].v + Math.min(0, i.plus);
       const base = L.sort((a, b) => worth(b) - worth(a) || !!b.eq - !!a.eq)[0];
-      return { base, add: L.filter(i => i !== base && i.plus > 0).sort((a, b) => b.plus - a.plus) };
+      const gives = i => i.coat && !base.coat || (i.fire || ITEMS[i.id].fire) && !(base.fire || ITEMS[base.id].fire); // さびない、火よけの効果も移せる
+      return { base, add: L.filter(i => i !== base && (i.plus > 0 || i.plus === 0 && gives(i))).sort((a, b) => b.plus - a.plus) };
     }).filter(s => s.add.length).sort((a, b) => b.add[0].plus - a.add[0].plus);
     const use = [], out = []; let n = pot.n;
-    for (const { base, add } of sets) { if (n < 2) break; const a = add.slice(0, n - 1); n -= a.length + 1; use.push(base, ...a); out.push({ id: base.id, plus: a.reduce((s, i) => s + i.plus, base.plus) }); }
+    for (const { base, add } of sets) { if (n < 2) break; const a = add.slice(0, n - 1); n -= a.length + 1; use.push(base, ...a); { const o = { id: base.id, plus: a.reduce((s, i) => s + i.plus, base.plus) }; for (const i of [base, ...a]) traits(o, i); out.push(o); } }
     return use.length ? { use, out } : null;
   }
   function put(S, pot, t) { // 壺に入れる。入れられなければ理由を出して false
@@ -490,7 +522,7 @@
     const due = S.p.due; charge(S, pot); charge(S, t); if (t.eq) { t.eq = 0; t.wore = 1; }
     S.p.inv.splice(S.p.inv.indexOf(t), 1); pot.n--; say(S, `${itemName(S, t)}を${itemName(S, pot)}に入れた。`); learn(S, pot);
     const d = ITEMS[t.id], base = pot.id === 'merge' && (d.k === 'weapon' || d.k === 'shield') && pot.in.find(i => ITEMS[i.id].k === d.k);
-    if (base) { if (t.wore) base.wore = 1; base.plus = Math.max(-ITEMS[base.id].v, base.plus + t.plus); say(S, `合成されて${itemName(S, base)}になった。`, 'good'); }
+    if (base) { if (t.wore) base.wore = 1; base.plus = Math.max(-ITEMS[base.id].v, base.plus + t.plus); traits(base, t); say(S, `合成されて${itemName(S, base)}になった。`, 'good'); }
     else if (pot.id === 'change') {
       let c; do c = newItem(S, ['weapon', 'shield', 'herb', 'letter', 'staff', 'arrow', 'food']); while (c.id === t.id);
       pot.in.push(c); say(S, `中で${itemName(S, c)}に変わった。`, 'good');
@@ -517,6 +549,7 @@
     const left = k !== 'arrow'; // 外れた矢は撃ち直すので、探索で回収する
     if (!m) { if (!place(S, x, y, it, left)) { charge(S, it); say(S, `${itemName(S, all)}は消えてしまった。`); } return; }
     if (rnd(S) < .1) { say(S, `${MONS[m.k].name}にかわされた。`); if (!place(S, x, y, it, left)) charge(S, it); return; }
+    if (k === 'arrow' && MONS[m.k].ab === 'parry' && !m.sleep) { say(S, `${MONS[m.k].name}は矢を弾いた。近づいて戦おう。`, 'bad'); if (!place(S, x, y, it)) charge(S, it); return; }
     charge(S, it);
     if (k === 'herb') splash(S, it, m);
     else if (k === 'arrow') hit(S, m, hurt(S, 6 + S.p.lv * .8 + S.p.str * .5, MONS[m.k].def));
@@ -527,7 +560,8 @@
     const o = itemAt(S, S.p.x, S.p.y); if (!o || auto && (o.left || o.set)) return; // 自動で歩いている間は、手放した物をまたぐ
     if (o.it.id === 'stamp') { S.p.gold += o.it.n; S.items = S.items.filter(q => q !== o); say(S, `${itemName(S, o.it)}を拾った。`); S.ev.push({ t: 'got' }); return; }
     if (o.it.debt && !take) { say(S, `${itemName(S, o.it)}、切手${o.it.debt}枚。`); return; } // 商品は勝手に拾わない
-    if (o.it.id === 'parcel') { S.items = S.items.filter(q => q !== o); S.over = 'clear'; S.cause = '小包を回収した'; say(S, '「宛先不明の小包」を回収した!', 'good'); return; }
+    if (o.it.id === 'parcel') { S.items = S.items.filter(q => q !== o); S.got = 1; S.stairs = { x: S.p.x, y: S.p.y }; say(S, '「宛先不明の小包」を回収した! 足もとに、さらに下への階段がある。', 'good'); S.ev.push({ t: 'gate' }); return; }
+    if (o.it.id === 'crown') { S.items = S.items.filter(q => q !== o); S.over = 'clear'; S.cause = '迷い穴の底までたどり着いた'; say(S, '「はじまりの消印」を手に入れた!', 'good'); return; }
     if (o.it.id === 'ward' && o.set) return;
     const st = o.it.id === 'arrow' && !o.it.debt && S.p.inv.find(i => i.id === 'arrow' && !i.debt);
     if (st) st.n += o.it.n;
@@ -536,7 +570,7 @@
     S.items = S.items.filter(q => q !== o); say(S, `${itemName(S, o.it)}を${take ? '手に取った' : '拾った'}。`); S.ev.push({ t: 'got' }); return true;
   }
   function descend(S) { S.floor++; S.p.half = 0; genFloor(S); say(S, `地下${S.floor}階に下りた。`); S.ev.push({ t: 'floor' }); }
-  function rustShield(S, why) { const s = eq(S, 'shield'); if (s && ITEMS[s.id].v + s.plus > 0) { s.plus--; say(S, `${why}盾がさびて${itemName(S, s)}になった。`, 'bad'); } else say(S, `${why}しかし盾は無事だった。`); }
+  function rustShield(S, why) { const s = eq(S, 'shield'); if (s?.coat) { say(S, `${why}さび止めのおかげで盾は無事だった。`, 'good'); return; } if (s && ITEMS[s.id].v + s.plus > 0) { s.plus--; say(S, `${why}盾がさびて${itemName(S, s)}になった。`, 'bad'); } else say(S, `${why}しかし盾は無事だった。`); }
   function spring(S, t) {
     t.seen = 1; const p = S.p; say(S, `${TRAPS[t.t]}を踏んだ!`, 'bad'); S.ev.push({ t: 'trap' });
     if (rnd(S) < .15) { say(S, 'しかしわなは動かなかった。'); return; }
@@ -580,6 +614,33 @@
     else if (by) { m.wind = 1; say(S, '番人が腕を振り上げた! 赤いマスから離れよう!', 'bad'); S.ev.push({ t: 'house' }); return true; }
     return false;
   }
+  // 番人が次に攻撃する範囲(赤いマス)。大振りは隣の8マス、主の光線は8方向の直線
+  function zone(S, m) {
+    const a = []; if (m.wind !== 1 || m.sleep) return a;
+    for (let d = 0; d < 8; d++) { let { x, y } = m; for (let n = m.k === 'lord' ? 9 : 1; n--;) { if (m.k === 'lord' ? !pass(S, x, y, d) : !open(S, x + DIRS[d][0], y + DIRS[d][1])) break; x += DIRS[d][0]; y += DIRS[d][1]; a.push({ x, y }); } }
+    return a;
+  }
+  /* 鏡の番人: 3ターン鏡を構え(m.guard)、その間は攻撃をはね返す。次の構えまで m.cd ターン */
+  function guard(S, m, sees) {
+    if (m.guard) { if (!--m.guard) { m.cd = 4; say(S, '鏡の番人が鏡を下ろした。今だ!', 'good'); } return true; }
+    if (m.cd > 0) { m.cd--; return false; }
+    if (!sees) return false;
+    m.guard = 3; say(S, '鏡の番人が鏡を構えた! 攻撃するとはね返される!', 'bad'); S.ev.push({ t: 'house' }); return true;
+  }
+  /* 迷い穴の主: 8方向へ光線。線から外れれば当たらず、撃った後は1回休む。HPが半分を切ると一度だけ仲間を呼ぶ */
+  function beam(S, m, sees) {
+    const p = S.p;
+    if (m.wind === 1) {
+      const on = zone(S, m).some(t => t.x === p.x && t.y === p.y); m.wind = 2; m.cd = 4; S.ev.push({ t: 'flash' });
+      if (on) { const h = burn(S, ri(S, 42, 54)); say(S, `主の光線で${h}ダメージ!`, 'bad'); harm(S, h, '迷い穴の主に焼かれ'); } else say(S, '光線をかわした。すきだらけだ!', 'good');
+      return true;
+    }
+    if (m.wind === 2) { m.wind = 0; return true; }
+    if (!m.called && m.hp < m.mhp / 2) { m.called = 1; for (let n = 2; n--;) { const t = near(S, m.x, m.y); if (t) newMon(S, t.x, t.y); } say(S, '主が吠え、魔物が集まってきた!', 'bad'); S.ev.push({ t: 'house' }); return true; }
+    if (m.cd > 0) { m.cd--; return false; }
+    if (!sees) return false;
+    m.wind = 1; say(S, '主の目が光った! 赤い線の上から外れよう!', 'bad'); S.ev.push({ t: 'house' }); return true;
+  }
   function monAct(S, m, D) {
     const K = MONS[m.k], p = S.p, n = K.name;
     if (m.sleep > 0) {
@@ -591,22 +652,25 @@
     if (calm(S, m)) { keeperAct(S, m); return; }
     if (K.ab === 'erratic' && !m.hunt && rnd(S) < .45) { monStep(S, m, ri(S, 0, 7)); return; }
     const far = D[id(m.x, m.y)], room = roomOf(S, m.x, m.y), sees = room >= 0 && room === roomOf(S, p.x, p.y) || far >= 0 && (far <= 3 || m.k === 'keeper' || m.hunt);
-    if (m.k === 'warden' && smash(S, m, sees)) return;
+    if (K.boss && ({ warden: smash, mirror: guard, lord: beam })[m.k](S, m, sees)) return;
+    const atk = K.atk * (1 + (m.up || 0) * .025) * (m.weak ? .5 : 1);
+    if (K.ab === 'call' && sees && far > 1 && (m.calls || 0) < 3 && S.mons.length < 14 && rnd(S) < .25) { const t = near(S, m.x, m.y); if (t) { m.calls = (m.calls || 0) + 1; newMon(S, t.x, t.y); say(S, `${n}が光り、仲間を呼んだ!`, 'bad'); return; } }
     if (sees) {
       const d = dirTo(m, p);
       if (dist(m, p) === 1 && pass(S, m.x, m.y, d)) {
         if (warded(S)) { monStep(S, m, ri(S, 0, 7)); return; }
         m.dir = d; S.ev.push({ t: 'lunge', u: m.u, d });
         if (K.ab === 'eat') { const L = p.inv.filter(i => ITEMS[i.id].k === 'letter'); if (L.length && rnd(S) < .5) { const it = pick(S, L); say(S, `${n}は${itemName(S, it)}を食べて逃げた!`, 'bad'); charge(S, it); p.inv.splice(p.inv.indexOf(it), 1); warpTo(S, m); return; } }
+        if (K.ab === 'steal' && !m.loot && rnd(S) < .4) { const L = p.inv.filter(i => !i.eq); if (L.length) { const it = pick(S, L); say(S, `${n}が${itemName(S, it)}を盗んで逃げた!`, 'bad'); charge(S, it); p.inv.splice(p.inv.indexOf(it), 1); m.loot = it; warpTo(S, m); return; } }
         if (K.ab === 'sleep' && rnd(S) < .3) { say(S, `${n}の目を見て眠ってしまった……`, 'bad'); p.sleep = Math.max(p.sleep, 3); return; }
         if (K.ab === 'rust' && rnd(S) < .35) { rustShield(S, `${n}がさび粉をまいた。`); return; }
         if (rnd(S) < .1) { say(S, `${n}の攻撃をかわした。`); return; }
-        const h = hurt(S, K.atk * (m.weak ? .5 : 1), pDef(S)); say(S, `${n}から${h}ダメージ。`, 'bad'); harm(S, h, `${n}に襲われ`);
+        const h = hurt(S, atk, pDef(S)); say(S, `${n}から${h}ダメージ。`, 'bad'); harm(S, h, `${n}に襲われ`);
         if (K.ab === 'weaken' && rnd(S) < .25 && p.str > -3 && !S.over) { p.str--; say(S, '胞子でちからが1下がった。', 'bad'); }
         return;
       }
       if ((K.ab === 'shoot' || K.ab === 'fire') && dist(m, p) <= 8 && rnd(S) < .45 && line(S, m) >= 0) {
-        const fire = K.ab === 'fire', h = fire ? ri(S, 10, 15) : hurt(S, 7, pDef(S)); m.dir = d;
+        const fire = K.ab === 'fire', h = fire ? burn(S, Math.round(ri(S, ...K.fire) * (1 + (m.up || 0) * .025))) : hurt(S, 7, pDef(S)); m.dir = d;
         S.ev.push({ t: 'fly', a: { x: m.x, y: m.y }, b: { x: p.x, y: p.y }, k: fire ? 'fire' : 'arrow' });
         if (!fire && rnd(S) < .2) { say(S, `${n}の矢が外れた。`); return; }
         say(S, `${n}の${fire ? '火' : '矢'}で${h}ダメージ。`, 'bad'); harm(S, h, `${n}に${fire ? '焼かれ' : '射られ'}`); return;
@@ -638,13 +702,13 @@
     }
     if (S.since === STAY - 100) say(S, '長居しすぎた。遠くから足音が聞こえる……', 'bad');
     if (S.since >= STAY && (S.since - STAY) % 50 === 0 && S.mons.length < 14) { // 3階ぶん強い敵が、まっすぐ追ってくる
-      const v = visible(S), f = Math.min(GOAL, S.floor + 3), t = freeTile(S, (x, y) => !v[id(x, y)]);
-      if (t) { newMon(S, t.x, t.y, pick(S, Object.keys(MONS).filter(k => f >= MONS[k].f[0] && f <= MONS[k].f[1]))).hunt = 1; say(S, '見回りの魔物がやってきた!', 'bad'); }
+      const v = visible(S), f = Math.min(S.floor > GOAL ? LAST : GOAL, S.floor + 3), t = freeTile(S, (x, y) => !v[id(x, y)]);
+      if (t) { newMon(S, t.x, t.y, null, f).hunt = 1; say(S, '見回りの魔物がやってきた!', 'bad'); }
     }
     if (S.since % 45 === 0 && S.mons.length < 14) { const v = visible(S), t = freeTile(S, (x, y) => !v[id(x, y)]); if (t) newMon(S, t.x, t.y); }
   }
   function endTurn(S) {
-    if (S.over) return;
+    if (S.over || S.ev.some(e => e.t === 'gate')) return; // 小包を拾った瞬間は敵が動かない
     const p = S.p; checkTheft(S);
     if (p.haste > 0) { p.haste--; if (!p.haste) say(S, '足の速さがもとに戻った。'); p.half ^= 1; if (p.half && !p.sleep) return; }
     world(S);
@@ -653,16 +717,17 @@
   function arrive(S, auto) {
     const p = S.p;
     if (roomOf(S, p.x, p.y) === S.house && S.house >= 0) { const h = S.house; S.house = -1; say(S, '魔物の巣だ!', 'bad'); S.ev.push({ t: 'house' }); S.mons.filter(m => roomOf(S, m.x, m.y) === h).forEach(m => m.sleep = ri(S, 1, 4)); }
-    const w = S.mons.find(m => m.k === 'warden' && m.sleep > 100);
-    if (w && roomOf(S, p.x, p.y) === roomOf(S, w.x, w.y)) { w.sleep = 0; w.cd = 2; say(S, '「宛先のない荷物は、渡せない」小包の番人が動き出した!', 'bad'); S.ev.push({ t: 'house' }); }
+    const w = S.mons.find(m => MONS[m.k].boss && m.sleep > 100);
+    if (w && roomOf(S, p.x, p.y) === roomOf(S, w.x, w.y)) { w.sleep = 0; w.cd = 2; say(S, { warden: '「宛先のない荷物は、渡せない」小包の番人が動き出した!', mirror: '「己の力に打たれるがいい」鏡の番人が動き出した!', lord: '「ここが、すべての手紙の行き着く先」迷い穴の主が目を覚ました!' }[w.k], 'bad'); S.ev.push({ t: 'house' }); }
     if (S.shop && !S.shop.met && roomOf(S, p.x, p.y) === S.shop.room) { S.shop.met = 1; say(S, S.shop.mad ? '荒らされた店だ。' : '「いらっしゃい!」切手で買い物ができる。', 'good'); }
     pickUp(S, false, auto); if (S.over) return;
     if (S.stairs.x === p.x && S.stairs.y === p.y) say(S, '下り階段がある。');
     const t = trapAt(S, p.x, p.y); if (t && spring(S, t) === 'moved') return 'moved';
   }
 
-  /* 行動: {a:'move',d} {a:'hit',d} {a:'wait'} {a:'use',i,d,j} {a:'out',i,j}=保存の壺の j 番目を取り出す {a:'throw',i,d} {a:'drop',i} {a:'stairs'} {a:'turn',d}
+  /* 行動: {a:'move',d} {a:'hit',d} {a:'wait'} {a:'use',i,d,j} {a:'out',i,j}=保存の壺の j 番目を取り出す {a:'throw',i,d} {a:'drop',i} {a:'stairs',go} {a:'turn',d}
      店の中: {a:'buy'}=足もとの商品を買う {a:'take'}=未払いで手に取る {a:'pay'}=未払いを精算 {a:'sell',i}
+     出口の階(GATES)の階段では go が必要: 'home'=帰ってクリア / 'deeper'=下りる。なければ 'gate' を返す
      戻り値: true=ターン消費 / false=無効 / 'pick'=対象の道具が必要(j を付けて再実行) */
   function act(S, o) {
     S.ev = []; if (S.over) return false;
@@ -697,7 +762,9 @@
         if (it.in?.length) { say(S, '中身の入った壺は売れない。', 'bad'); return false; }
         const c = sellPrice(it); p.inv.splice(o.i, 1); p.gold += c; say(S, `${itemName(S, it)}を切手${c}枚で売った。`, 'good'); break;
       }
-      case 'stairs': if (S.stairs.x !== p.x || S.stairs.y !== p.y) return false; descend(S); return true;
+      case 'stairs': if (S.stairs.x !== p.x || S.stairs.y !== p.y) return false;
+        if (GATES.includes(S.floor) && o.go !== 'deeper') { if (o.go !== 'home') return 'gate'; S.over = 'clear'; S.cause = `小包を持って、地下${S.floor}階から帰った`; say(S, '無事に帰り着いた!', 'good'); return true; }
+        descend(S); return true;
       case 'use': {
         const k = ITEMS[it.id].k;
         if (k === 'weapon' || k === 'shield') { const c = eq(S, k); if (c) c.eq = 0; if (c !== it) { it.eq = 1; say(S, `${itemName(S, it)}を装備した。`); } else say(S, `${itemName(S, it)}を外した。`); }
@@ -781,5 +848,5 @@
     return { stuck: true };
   }
 
-  root.Engine = { canPut, fusion, heirloom, power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
+  root.Engine = { LAST, BOSS, GATES, zone, canPut, fusion, heirloom, power, fillFake, explore, targets, price, sellPrice, unpaid, trading, calm, keeper, W, H, GOAL, BAG, DIRS, ITEMS, MONS, TRAPS, NEED, create, act, visible, route, flow, pass, open, roomOf, itemName, known, itemAt, monAt, trapAt, foes, pAtk, pDef, eq, dirTo, dist, id };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -3,13 +3,13 @@
   const E = window.Engine, { W, H, DIRS, ITEMS, MONS, id } = E, $ = i => document.getElementById(i);
   const cv = $('cv'), g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const store = { get(k) { try { return JSON.parse(localStorage.getItem('mayoiana.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('mayoiana.' + k) : localStorage.setItem('mayoiana.' + k, JSON.stringify(v)); } catch { } } };
-  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, picks = [], shown = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true;
+  let S, vis, view = new Map(), cam = { x: 0, y: 0 }, fx = [], sel = -1, pickFor = -1, slotFor = -1, picks = [], shown = -1, aim = null, marks = [], trip = null, T = 48, vw = 0, vh = 0, playing = false, last = 0, dirty = true, gate = false;
 
   /* ---- 状態の反映 ---- */
   const valid = s => s && s.v === 1 && s.map?.length === W * H && !s.over;
   function load(s) {
     S = s; S.p.gold ??= 0; S.p.due ??= 0; S.shop ??= null; E.fillFake(S); // 店や壺ができる前のキャッシュも続きから遊べる
-    view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
+    view.clear(); fx = []; sel = pickFor = -1; aim = trip = null; openGate(false); vis = E.visible(S); cam = { x: S.p.x, y: S.p.y }; sync(); }
   function save() { store.set('save', S.over ? null : S); }
   function run(o) {
     const fl = S.floor, r = E.act(S, o);
@@ -24,7 +24,7 @@
     const SE = { poof: 'kill', lv: 'lv', fly: 'fly', flash: 'flash', got: 'got', floor: 'floor', house: 'warn', trap: 'warn', pay: 'pay', smash: 'kill' };
     [...new Set([...S.ev.map(e => e.t === 'num' ? e.me ? 'hurt' : 'hit' : SE[e.t]), S.over])].filter(Boolean).forEach((n, i) => Sound.play(n, i * .07));
     if (S.ev.some(e => e.t === 'num' && e.me || e.t === 'house' || e.t === 'jump')) trip = null;
-    sync(); save(); if (S.over) finish();
+    sync(); save(); if (S.over) finish(); else if (r === 'gate' || S.ev.some(e => e.t === 'gate')) openGate(true);
     return r;
   }
   function sync() {
@@ -33,7 +33,7 @@
     $('hpb').style.background = p.hp < p.mhp * .3 ? '#ffd66b' : '#fff'; $('food').textContent = `満腹 ${p.food}%`;
     $('st').textContent = [`切手 ${p.gold}枚`, `攻${Math.round(E.pAtk(S))} 守${E.pDef(S)}`, p.str ? `ちから${p.str > 0 ? '+' : ''}${p.str}` : '', p.conf ? '混乱' : '', p.haste ? '俊足' : ''].filter(Boolean).join(' ');
     $('log').innerHTML = S.log.slice(-4).map(l => `<li class="${l.c || ''} ${l.n < S.turn - 1 ? 'old' : ''}">${l.t}</li>`).join('');
-    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? '下りる' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); slots(); shopBar();
+    $('bSt').textContent = p.x === S.stairs.x && p.y === S.stairs.y ? E.GATES.includes(S.floor) ? '出口' : '下りる' : '階段へ'; const w = plan(), n = S.p.inv[arrows()]?.n; $('bHit').innerHTML = w.a === 'use' ? `撃つ<small>矢 ${n}本</small>` : `攻撃<small>${n ? '長押しで矢' : '矢なし'}</small>`; bag(); slots(); shopBar();
   }
   const might = it => { const w = E.power(S, it); return !w ? '' : `${ITEMS[it.id].k === 'weapon' ? '攻' : '守'}${w.n}${it.eq ? '' : `(今より${w.diff > 0 ? '+' : ''}${w.diff})`}`; };
   function shopBar() { // 商品の上、または未払いがあるときだけ出す
@@ -118,7 +118,7 @@
 
   /* ---- 移動 ---- */
   const danger = () => E.foes(S).some(m => m.sleep < 1);
-  const blocked = () => !playing || pickFor >= 0 || slotFor >= 0;
+  const blocked = () => !playing || gate || pickFor >= 0 || slotFor >= 0;
   function go(d) { if (blocked()) return; trip = null; if (aim) { const o = { ...aim, d }; unaim(); run(o); return; } run({ a: 'move', d }); }
   function travel(x, y) { if (blocked()) return; if (E.route(S, x, y) < 0) return; trip = { x, y, first: true }; }
   function dash(d) { if (blocked()) return; if (aim) return go(d); trip = { d, first: true, room: E.roomOf(S, S.p.x, S.p.y) }; }
@@ -148,7 +148,7 @@
   }
   function autoStep(t) {
     const p = S.p, r = E.explore(S);
-    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : S.floor === E.GOAL ? (S.mons.some(m => m.k === 'warden') ? 'この階は探索しつくした。小包は番人が持っている。' : 'この階は探索しつくした。') : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
+    if (r.d == null) { trip = null; if (t.first || r.stuck) tell(r.stuck ? '敵かわなが道をふさいでいる。自分で進もう。' : noStairs() ? `この階は探索しつくした。${noStairs()}` : 'この階は探索しつくした。「下りる」で次の階へ。'); return; }
     const met = S.shop?.met, food = p.food, fl = S.floor; t.first = false;
     if (!run({ a: 'move', d: r.d, auto: 1 }) || p.conf || S.floor !== fl || S.shop?.met !== met || p.food !== food && (p.food === 20 || !p.food)) { trip = null; return; }
     if (E.foes(S).some(m => !t.saw.has(m.u))) trip = null; // 眠っている敵でも、初めて見たら止まる
@@ -172,7 +172,17 @@
     t.first = false; const n = p.inv.length;
     if (!run({ a: 'move', d, auto: t.d == null && (x !== t.x || y !== t.y) }) || p.conf || t.d != null && (p.inv.length !== n || S.ev.some(e => e.t === 'got'))) trip = null;
   }
-  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: S.floor === E.GOAL ? 'この階に階段はない。小包は番人が持っている。' : '階段はまだ見つけていない。' }); sync(); } };
+  const noStairs = () => S.stairs.x >= 0 ? '' : S.mons.some(m => MONS[m.k].boss) ? { 10: '小包は番人が持っている。', 20: '階段は鏡の番人が守っている。', 30: '主を倒そう。' }[S.floor] : '番人が落とした物を拾おう。';
+  // 出口の階で、帰るか進むかを選ぶ
+  function openGate(on) {
+    gate = on; $('gate').hidden = !on; if (!on) return; trip = null; unaim(); openBag(false);
+    const L = E.heirloom(S).gear.length, next = E.GATES.find(f => f > S.floor);
+    $('gt').innerHTML = `<b>${S.floor === E.GOAL ? '小包を回収した' : `地下${S.floor}階の出口`}</b><br>帰れば、武器と盾(${L}個)を次の冒険へ引き継げる。<br>進むと、${next ? `次に帰れるのは地下${next}階` : `地下${E.LAST}階まで出口はない`}。倒れると全部失う。`;
+    $('gStay').focus({ preventScroll: true }); // 連打で決めてしまわないよう、害のない「まだ残る」を選んでおく
+  }
+  const leave = go => { openGate(false); document.activeElement?.blur(); if (go) run({ a: 'stairs', go }); };
+  $('gHome').onclick = () => leave('home'); $('gDeep').onclick = () => leave('deeper'); $('gStay').onclick = () => leave();
+  const stairs = () => { if (blocked()) return; const { x, y } = S.stairs; if (S.p.x === x && S.p.y === y) run({ a: 'stairs' }); else if (x >= 0 && S.seen[id(x, y)]) travel(x, y); else { S.log.push({ n: S.turn, t: noStairs() || '階段はまだ見つけていない。' }); sync(); } };
   const deal = a => { if (blocked()) return; trip = null; unaim(); run({ a }); document.activeElement?.blur(); };
   $('sBuy').onclick = () => deal('buy'); $('sTake').onclick = () => deal('take'); $('sPay').onclick = () => deal('pay');
   const act = a => { if (blocked()) return; trip = null; unaim(); run({ a }); };
@@ -189,7 +199,7 @@
     const p = S.p; if (p.conf) return { a: 'hit' };
     const by = E.foes(S).map(m => ({ m, d: E.dirTo(p, m) })).filter(t => E.dist(t.m, p) === 1 && E.pass(S, p.x, p.y, t.d));
     if (by.length) return { a: 'hit', d: (by.find(t => t.d === p.dir) || near(by)).d };
-    const i = p.nobow ? -1 : arrows(), t = i >= 0 && near(E.targets(S, 10));
+    const i = p.nobow ? -1 : arrows(), t = i >= 0 && near(E.targets(S, 10).filter(({ m }) => m.sleep || MONS[m.k].ab !== 'parry' && !m.guard)); // 弾かれる相手には撃たない
     return t ? { a: 'use', i, d: t.d } : { a: 'hit' };
   }
   function strike() { if (blocked()) return; trip = null; unaim(); run(plan()); }
@@ -262,6 +272,7 @@
   }
   function padMove(d, one) { // 真を返したら押し続けても繰り返さない
     if (!$('over').hidden) { step($('go'), d > 0 && d < 5 ? 1 : -1); return true; }
+    if (gate) { step($('gate'), d > 0 && d < 5 ? 1 : -1); return true; }
     const box = $('bag').classList.contains('open') || document.activeElement?.closest?.('#bag');
     if (box) { if (d % 4 === 0) step($('bag'), d === 0 ? -1 : 1); else if (d % 4 === 2) step($('bag'), d === 6 ? -1 : 1); return false; }
     if (aim) { go(d); return true; }
@@ -271,6 +282,7 @@
   function padPress(n) {
     const f = document.activeElement, on = PAD[n]; if (!on) return;
     if (!$('over').hidden) { if (on === 'ok') (f?.closest?.('#go button') || $($('plus').hidden ? 'neww' : 'plus')).click(); return; }
+    if (gate) { if (on === 'back') leave(); else if (on === 'ok') (f?.closest?.('#gate button') || $('gStay')).click(); return; }
     const inBag = $('bag').classList.contains('open') || f?.closest?.('#bag');
     if (on === 'back') { if (trip) trip = null; else if (aim) unaim(); else if (inBag) openBag(false); else rest(); return; }
     if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
@@ -297,6 +309,10 @@
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyM') { if (!e.repeat) flipMute(); return; }
+    if (gate) {
+      if (e.key === 'Escape') { e.preventDefault(); leave(); } else if (/^Arrow/.test(e.key) || e.code === 'KeyW' || e.code === 'KeyS') { e.preventDefault(); step($('gate'), /Up|Left/.test(e.key) || e.code === 'KeyW' ? -1 : 1); }
+      else if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); document.activeElement?.closest?.('#gate button')?.click(); } return;
+    }
     const inBag = document.activeElement?.closest?.('#bag');
     if (e.key === 'Escape') { trip = null; if (aim) unaim(); else openBag(false); return; }
     if (inBag) {
@@ -323,9 +339,11 @@
 
   /* ---- 描画 ---- */
   function size() { const r = cv.getBoundingClientRect(), q = Math.min(2, devicePixelRatio || 1); vw = r.width; vh = r.height; cv.width = vw * q; cv.height = vh * q; g.setTransform(q, 0, 0, q, 0, 0); T = Math.round(Math.max(34, Math.min(64, vw / 11, Math.max(vh / 8, vw / 15)))); dirty = true; }
+  // 壁の色: 地下1階から / 11階から / 21階から
+  const WALL = [['#1c5558', '#3d8682', '#5fa79f', '#2b6b69', '#174a4d', '#7fb069'], ['#3a3560', '#625a96', '#8b82c2', '#4d4679', '#2f2b50', '#b08bd0'], ['#5a2a2c', '#96504a', '#c67b66', '#74393a', '#4a2224', '#e0a04c']];
   const hash = i => ((i * 2654435761) >>> 0) % 97;
   function tile(i, x, y, px, py) {
-    const t = S.map[i], h = hash(i);
+    const t = S.map[i], h = hash(i), C = WALL[S.floor > 20 ? 2 : S.floor > E.GOAL ? 1 : 0];
     if (t) {
       g.fillStyle = t === 1 ? (h % 5 ? '#e0c390' : '#d8b981') : '#b08e5e'; g.fillRect(px, py, T + 1, T + 1);
       g.fillStyle = t === 1 ? '#c9a86f' : '#94744a'; g.fillRect(px, py + T - 2, T + 1, 2); g.fillRect(px + (y % 2 ? T * .5 : 0), py, 2, T);
@@ -333,12 +351,12 @@
       if (y > 0 && !S.map[i - W]) { g.fillStyle = 'rgba(50,30,20,.3)'; g.fillRect(px, py, T + 1, T * .16); }
     } else {
       const face = y < H - 1 && S.map[i + W];
-      g.fillStyle = '#1c5558'; g.fillRect(px, py, T + 1, T + 1);
+      g.fillStyle = C[0]; g.fillRect(px, py, T + 1, T + 1);
       if (face) {
-        g.fillStyle = '#3d8682'; g.fillRect(px, py + T * .32, T + 1, T * .68 + 1); g.fillStyle = '#5fa79f'; g.fillRect(px, py + T * .32, T + 1, 3);
-        g.fillStyle = '#2b6b69'; g.fillRect(px, py + T * .64, T + 1, 2); g.fillRect(px + T * .3, py + T * .35, 2, T * .3); g.fillRect(px + T * .72, py + T * .66, 2, T * .34);
-        if (h < 14) { g.fillStyle = '#7fb069'; g.fillRect(px + T * .1, py + T * .32, T * .5, T * .1); g.fillRect(px + T * .2, py + T * .4, T * .12, T * .14); }
-      } else if (h < 30) { g.fillStyle = '#174a4d'; g.fillRect(px + T * .2, py + T * .3, T * .4, T * .2); }
+        g.fillStyle = C[1]; g.fillRect(px, py + T * .32, T + 1, T * .68 + 1); g.fillStyle = C[2]; g.fillRect(px, py + T * .32, T + 1, 3);
+        g.fillStyle = C[3]; g.fillRect(px, py + T * .64, T + 1, 2); g.fillRect(px + T * .3, py + T * .35, 2, T * .3); g.fillRect(px + T * .72, py + T * .66, 2, T * .34);
+        if (h < 14) { g.fillStyle = C[5]; g.fillRect(px + T * .1, py + T * .32, T * .5, T * .1); g.fillRect(px + T * .2, py + T * .4, T * .12, T * .14); }
+      } else if (h < 30) { g.fillStyle = C[4]; g.fillRect(px + T * .2, py + T * .3, T * .4, T * .2); }
     }
   }
   function stairsAt(px, py) { for (let n = 0; n < 5; n++) { g.fillStyle = ['#7d8f8c', '#637573', '#495b5a', '#304241', '#182827'][n]; g.fillRect(px + T * (.12 + n * .03), py + T * (.12 + n * .155), T * (.76 - n * .06), T * .155); } g.strokeStyle = '#17282b'; g.lineWidth = 3; g.strokeRect(px + T * .1, py + T * .1, T * .8, T * .8); }
@@ -350,7 +368,7 @@
   function body(u, name, o, now, dt, X, Y) {
     const v = glide(u, o, dt); let x = v.x, y = v.y;
     for (const e of fx) if (e.t === 'lunge' && e.u === u && now > e.s) { const k = Math.sin(Math.min(1, (now - e.s) / e.d) * Math.PI) * .35; const D = DIRS[e.dir]; x += D[0] * k; y += D[1] * k; }
-    const bob = calm || o.sleep ? 0 : Math.sin(now / 260 + u) * T * .02, big = name === 'warden', s = T * (big ? 1.5 : 1.08);
+    const bob = calm || o.sleep ? 0 : Math.sin(now / 260 + u) * T * .02, big = !!MONS[name]?.boss, s = T * (big ? 1.5 : 1.08);
     drawSprite(g, name, X(x) - T * (big ? .25 : .04), Y(y) - T * (big ? .6 : .18) - (o.wind === 1 ? T * .12 : 0) + bob, s, v.f); return [X(x), Y(y)];
   }
   function frame(now) {
@@ -376,13 +394,13 @@
     // 向いている方向
     if (aim) { g.fillStyle = 'rgba(216,53,42,.5)'; for (let d = 0; d < 8; d++) if (E.pass(S, p.x, p.y, d)) { g.beginPath(); g.arc(X(p.x + DIRS[d][0]) + T / 2, Y(p.y + DIRS[d][1]) + T / 2, T * .3, 0, 7); g.fill(); } }
     else { g.save(); g.translate(X(me.x) + T / 2, Y(me.y) + T / 2); g.rotate(p.dir * Math.PI / 4); g.fillStyle = '#d8352a'; g.beginPath(); g.moveTo(0, -T * .74); g.lineTo(T * .11, -T * .58); g.lineTo(-T * .11, -T * .58); g.fill(); g.restore(); }
-    for (const m of S.mons) if (m.wind === 1 && !m.sleep && vis[id(m.x, m.y)]) for (let y = m.y - 1; y <= m.y + 1; y++) for (let x = m.x - 1; x <= m.x + 1; x++) if (E.open(S, x, y)) { g.fillStyle = 'rgba(216,53,42,.42)'; g.fillRect(X(x) + 2, Y(y) + 2, T - 4, T - 4); } // 大振りの届く範囲
+    for (const m of S.mons) if (vis[id(m.x, m.y)]) for (const { x, y } of E.zone(S, m)) { g.fillStyle = 'rgba(216,53,42,.42)'; g.fillRect(X(x) + 2, Y(y) + 2, T - 4, T - 4); } // 番人の攻撃が届く範囲
     const all = S.mons.filter(m => vis[id(m.x, m.y)]).map(m => ({ u: m.u, n: m.k, o: m })); all.push({ u: 0, n: 'hero', o: p }); all.sort((a, b) => a.o.y - b.o.y);
     for (const m of S.mons) if (!vis[id(m.x, m.y)]) view.delete(m.u);
     for (const a of all) {
       const [x, y] = body(a.u, a.n, a.o, now, dt, X, Y), m = a.o;
       if (a.u && m.hp < m.mhp) { g.fillStyle = '#17282b'; g.fillRect(x + T * .14, y + T * .96, T * .72, 6); g.fillStyle = '#d8352a'; g.fillRect(x + T * .14 + 1, y + T * .96 + 1, (T * .72 - 2) * m.hp / m.mhp, 4); }
-      const tag = m.sleep ? 'Zz' : m.conf ? '?' : a.u && m.slow ? '…' : ''; if (tag) label(tag, x + T * .85, y - T * .02, '#fff', T * .32);
+      const tag = m.sleep ? 'Zz' : m.guard ? '鏡' : m.conf ? '?' : a.u && m.slow ? '…' : ''; if (tag) label(tag, x + T * .85, y - T * .02, '#fff', T * .32);
     }
     if (aim) for (const { m } of marks) { g.strokeStyle = '#17282b'; g.lineWidth = 7; g.beginPath(); g.arc(X(m.x) + T / 2, Y(m.y) + T / 2, T * .56, 0, 7); g.stroke(); g.strokeStyle = '#ffd66b'; g.lineWidth = 4; g.stroke(); } // 当たる敵
     // 灯り
@@ -427,11 +445,11 @@
     D('bat', -.3, .4, .2); D('owl', .34, .12, .25, 1); D('goat', -.42, .07, .28); D('jelly', .52, .01, .22, 1); D('slug', -.66, .0, .17);
     if (dead) { D('letter', .06, .03, .16); D('weapon', -.12, .05, .2); } else { D('hero', 0, .03, .52); if (win) D('goal', .24, .02, .26); }
   }
-  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? '回収成功' : `地下${+q.f}階`} Lv${+q.lv} ${+q.t}ターン${q.loop > 1 ? ` (${+q.loop}周目)` : ''}</li>`).join('') : ''; }
+  function records() { const r = store.get('rec') || []; $('rec').innerHTML = r.length ? '<li><b>これまでの記録</b></li>' + r.slice(0, 3).map((q, i) => `<li>${i + 1}位 ${q.ok ? +q.f >= E.LAST ? '完全踏破' : +q.f > E.GOAL ? `地下${+q.f}階から帰還` : '回収成功' : `地下${+q.f}階`} Lv${+q.lv} ${+q.t}ターン${q.loop > 1 ? ` (${+q.loop}周目)` : ''}</li>`).join('') : ''; }
   function cover(kind) {
     scene = kind; playing = false; trip = null; $('over').hidden = false; 
     $('neww').textContent = kind === 'start' ? '出発する' : 'もう一度出発する'; $('how').hidden = kind !== 'start';
-    { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。最深部の地下10階で番人が守る「宛先不明の小包」を回収してください。'; }
+    { if (kind === 'start') $('ot').textContent = '迷い穴の郵便屋'; if (kind === 'start') $('op').textContent = '入るたびに形が変わる地下迷宮。地下10階で番人が守る「宛先不明の小包」を回収してください。その先は、帰るか、さらに深く潜るかを選べます。'; }
     const c = heir(); $('plus').hidden = $('gear').hidden = !c; $('neww').classList.toggle('sub', !!c);
     if (c) { $('plus').textContent = `強くてニューゲーム(${c.loop}周目)`; $('neww').textContent = '初期装備で出発する'; $('gear').textContent = `引き継ぐ装備: ${c.gear.map(i => E.itemName(S, i)).join('、')}。使えるのは1回で、倒れると失います。`; }
     records(); $('over').scrollTop = 0; art(); $(c ? 'plus' : 'neww').focus({ preventScroll: true });
@@ -439,8 +457,8 @@
   const heir = () => { const c = store.get('carry'), g = c?.gear?.filter?.(i => ['weapon', 'shield'].includes(ITEMS[i?.id]?.k) && Number.isFinite(i.plus)); return g?.length ? { loop: +c.loop || 2, gear: g } : null; };
   function finish() {
     const ok = S.over === 'clear', r = store.get('rec') || []; r.push({ ok, f: S.floor, lv: S.p.lv, t: S.turn, ...(S.loop > 1 && { loop: S.loop }) }); if (ok) store.set('carry', E.heirloom(S));
-    r.sort((a, b) => b.ok - a.ok || (a.ok ? a.t - b.t : b.f - a.f || b.lv - a.lv)); store.set('rec', r.slice(0, 10)); playing = false; trip = null;
-    $('ot').textContent = ok ? '小包、回収完了' : `地下${S.floor}階で力尽きた`;
+    r.sort((a, b) => b.f - a.f || b.ok - a.ok || (a.ok ? a.t - b.t : b.lv - a.lv)); store.set('rec', r.slice(0, 10)); playing = false; trip = null;
+    $('ot').textContent = ok ? S.floor >= E.LAST ? '迷い穴、完全踏破' : S.floor > E.GOAL ? `地下${S.floor}階から帰還` : '小包、回収完了' : `地下${S.floor}階で力尽きた`;
     $('op').textContent = `${S.cause}${ok ? '' : '、力尽きた'}。Lv${S.p.lv}、${S.turn}ターン、倒した敵${S.kills}体。`;
     const mine = S; setTimeout(() => { if (S === mine) cover(ok ? 'clear' : 'dead'); }, 900);
   }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <title>迷い穴の郵便屋</title>
-<meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに形が変わる地下10階の迷宮を郵便屋が下り、番人を倒して宛先不明の小包を回収する。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と青緑の石壁、紙色の画面。不思議のダンジョン系、roguelike。">
+<meta name="claude:search" content="ターン制のダンジョン探索ゲーム(ローグライク)。入るたびに形が変わる地下10階の迷宮を郵便屋が下り、番人を倒して宛先不明の小包を回収する。その先は地下30階まで続き、帰るか進むかを選べる。武器、盾、草、手紙、杖を拾って使い、店では切手で売り買いや泥棒もできる。倒れると最初からやり直し。赤い制服の主人公と青緑の石壁、紙色の画面。不思議のダンジョン系、roguelike。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="迷い穴の郵便屋"><meta name="theme-color" content="#d8352a">
 <link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
@@ -29,6 +29,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #aim{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--paper);padding:6px 8px 6px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;font-weight:800;width:max-content;max-width:calc(100% - 24px)}
 #aim button{background:var(--ink);color:#fff;min-height:44px;padding:0 14px;border-radius:8px}
 #shop{position:absolute;top:12px;left:12px;max-width:calc(100% - 180px);background:var(--paper);padding:8px 12px;border-radius:10px;font-weight:800;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+#gate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 24px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;background:var(--paper);padding:14px 16px;border-radius:12px;display:flex;flex-wrap:wrap;gap:8px;z-index:3;box-shadow:0 6px 0 rgba(11,38,40,.45)}#gate[hidden]{display:none}#gt{margin:0 0 4px;width:100%;line-height:1.6}#gt b{font-size:18px}#gate button{flex:1 1 auto;min-height:48px;padding:0 14px;border-radius:8px;background:var(--ink);color:#fff}#gate #gDeep{background:var(--red)}#gate button:focus-visible,.padon #gate button:focus{outline:3px solid #0a7f8c;outline-offset:2px}
 #shopt{width:100%}#shop button{background:var(--ink);color:#fff;min-height:44px;padding:0 14px;border-radius:8px}#shop #sBuy,#shop #sPay{background:var(--red)}#shop button:disabled{background:#9a8f7a!important;cursor:default}
 .it .debt{background:var(--red)}
 [hidden]{display:none!important}
@@ -105,7 +106,8 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span><button id="snd" aria-pressed="true">音あり</button></header>
 <main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol>
 <div id="aim" hidden><span id="aimt"></span><button id="aimx">やめる</button></div>
-<div id="shop" hidden><span id="shopt"></span><button id="sBuy" data-k="T">買う</button><button id="sPay" data-k="T">払う</button><button id="sTake" data-k="G">手に取る</button></div></main>
+<div id="shop" hidden><span id="shopt"></span><button id="sBuy" data-k="T">買う</button><button id="sPay" data-k="T">払う</button><button id="sTake" data-k="G">手に取る</button></div>
+<div id="gate" role="dialog" aria-labelledby="gt" hidden><p id="gt"></p><button id="gHome">帰る</button><button id="gDeep">さらに下へ</button><button id="gStay">まだ残る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><div id="opts"><button id="oDirs"></button><button id="oFlip"></button></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
 <div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 下りる<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
@@ -130,10 +132,11 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <li>歩くとおなかが減り、0になるとHPが減ります。立ち止まりすぎに注意。</li>
 <li>赤い敷物の部屋は店です。拾った切手で買えて、かばんから持ち物を売れます。代金を払わずに店を出ると泥棒です。店主はとても強く、足も速いです。</li>
 <li>地下10階では、小包を番人が守っています。腕を振り上げたら、赤いマスの外へ離れてください。</li>
+<li>小包を拾うと、帰るか、さらに下へ進むかを選べます。地下11階から先は敵も道具も強くなり、帰れるのは地下15、20、25階と、30階を制覇したときだけです。倒れると持ち物は全部失います。</li>
 <li>同じ階に長くいると、強い見回りの魔物が追ってきます。</li>
 <li>Switchのプロコンなどのコントローラーも使えます。つないだら画面を1回クリックし、ボタンを押してください。Aで攻撃と決定、Bで休むと戻る、Xでかばん、Yで探索です。</li>
 <li>通路で戦えば囲まれません。</li>
-<li>クリアすると、持っていた武器と盾を引き継ぐ「強くてニューゲーム」を1回選べます。</li>
+<li>帰り着くと、持っていた武器と盾を引き継ぐ「強くてニューゲーム」を1回選べます。</li>
 <li>倒れると持ち物もレベルも失い、地下1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
 <ul id="rec"></ul></section></div>
 <script src="engine.js"></script><script src="sprites.js"></script><script src="sound.js"></script><script src="ui.js"></script>
