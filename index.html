@@ -24,8 +24,13 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #stage{position:relative;overflow:hidden}
 #cv{touch-action:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer}
-#log{position:absolute;left:0;right:0;bottom:0;margin:0;padding:22px 16px 10px;list-style:none;color:#fff;font-size:15px;line-height:1.45;pointer-events:none;background:linear-gradient(transparent,rgba(11,38,40,.88) 30%);text-shadow:0 1px 2px #000}
-#log .old{opacity:.6}#log .good{color:var(--good)}#log .bad{color:var(--bad)}
+#log{position:absolute;left:0;right:0;bottom:0;margin:0;padding:22px 84px 10px 16px;list-style:none;color:#fff;font-size:15px;line-height:1.45;pointer-events:none;background:linear-gradient(transparent,rgba(11,38,40,.88) 30%);text-shadow:0 1px 2px #000}
+#log .old{opacity:.6}#log .good,#histl .good{color:var(--good)}#log .bad,#histl .bad{color:var(--bad)}
+#bHist{position:absolute;right:12px;bottom:10px;min-width:60px;height:44px;padding:0 10px;border-radius:10px;background:#22585b;color:#fff;font-size:14px}
+#hist{position:absolute;inset:12px 12px 64px;z-index:1;display:flex;flex-direction:column;max-width:640px;margin:0 auto;background:var(--deep);color:#fff;border:2px solid #2f6a6d;border-radius:12px;padding:8px 8px 8px 16px}
+#hist h2{margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;font:400 18px/1.2 "Dela Gothic One",sans-serif}#hist h2 button{min-height:44px;padding:0 14px;border-radius:8px;background:#22585b;color:#fff;font:800 15px "M PLUS Rounded 1c",sans-serif}
+#log:has(~#hist:not([hidden])){visibility:hidden}
+#histl{flex:1;overflow-y:auto;overscroll-behavior:contain;margin:0;padding:0 8px 0 0;list-style:none;font-size:15px;line-height:1.6}#histl:focus{outline:none}
 #aim{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--paper);padding:6px 8px 6px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;font-weight:800;width:max-content;max-width:calc(100% - 24px)}
 #aim button{background:var(--ink);color:#fff;min-height:44px;padding:0 14px;border-radius:8px}
 #shop{position:absolute;top:12px;left:12px;max-width:calc(100% - 180px);background:var(--paper);padding:8px 12px;border-radius:10px;font-weight:800;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
@@ -87,7 +92,7 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 .dirs #slots{order:-1}.dirs #acts{grid-template-columns:2fr 3fr}
 .flip #slots,.flip #acts{direction:rtl}.flip #slots button,.flip #acts button{direction:ltr}.flip #pad{flex-direction:row-reverse}}
 /* マウスのある画面では、ボタンにキー名を出す */
-@media(hover:hover) and (pointer:fine){[data-k]{position:relative}#acts [data-k]::after{content:attr(data-k);position:absolute;top:3px;right:6px;font-size:11px;line-height:1.2;font-weight:700;opacity:.8}#shop [data-k]::after{content:" " attr(data-k);font-size:11px;opacity:.8}}
+@media(hover:hover) and (pointer:fine){[data-k]{position:relative}#acts [data-k]::after,#bHist::after{content:attr(data-k);position:absolute;top:3px;right:6px;font-size:11px;line-height:1.2;font-weight:700;opacity:.8}#shop [data-k]::after{content:" " attr(data-k);font-size:11px;opacity:.8}}
 /* スマホ横向き: 操作を左右に分け、盤面を縦いっぱいに使う */
 @media(max-height:500px) and (orientation:landscape){
 #app{grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto}header{grid-column:1/-1;padding-block:4px}#stage{grid-area:2/2}#pad{display:contents}
@@ -100,13 +105,14 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 </style></head><body>
 <div id="app">
 <header><span id="fl"></span><span id="lv"></span><span class="bar"><span id="hp"></span><i><b id="hpb"></b></i></span><span id="food"></span><span id="st"></span><button id="snd" aria-pressed="true">音あり</button></header>
-<main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol>
+<main id="stage"><canvas id="cv" aria-label="ダンジョンの画面。タップしたマスへ歩く"></canvas><ol id="log" aria-live="polite"></ol><button id="bHist" aria-expanded="false" aria-controls="hist" data-k="V">履歴</button>
+<div id="hist" role="dialog" aria-labelledby="ht" hidden><h2><span id="ht">これまでの出来事</span><button id="histx">閉じる</button></h2><ol id="histl" tabindex="-1"></ol></div>
 <div id="aim" hidden><span id="aimt"></span><button id="aimx">やめる</button></div>
 <div id="shop" hidden><span id="shopt"></span><button id="sBuy" data-k="T">買う</button><button id="sPay" data-k="T">払う</button><button id="sTake" data-k="G">手に取る</button></div>
 <div id="gate" role="dialog" aria-labelledby="gt" hidden><p id="gt"></p><button id="gHome">帰る</button><button id="gDeep">さらに上へ</button><button id="gStay">まだ残る</button></div></main>
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><div id="opts"><button id="oDirs"></button><button id="oFlip"></button></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
-<div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 上る<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
+<div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 上る<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　V: 履歴　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
 <div id="slots"><button data-q="0"></button><button data-q="1"></button><button data-q="2"></button><button id="bBag" data-k="Q">かばん</button></div>
 <div id="acts"><button id="bEx" data-k="D">探索</button><button id="bHit" data-k="F">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="A">階段へ</button></div></nav>
 </div>
