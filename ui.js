@@ -261,49 +261,6 @@
   const RING = { KeyW: 0, KeyE: 1, KeyD: 2, KeyC: 3, KeyX: 4, KeyZ: 5, KeyA: 6, KeyQ: 7 }; // S を囲む8キー。Shift と同時なら移動、方向選択中はそのまま方向
   function step(box, n) { const a = [...box.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled), i = a.indexOf(document.activeElement); a[i < 0 ? 0 : (i + n + a.length) % a.length]?.focus(); }
 
-  /* ---- コントローラー ----
-     ボタン番号は標準配列(位置で決まる)。Switch Proコントローラーでは 0=B 1=A 2=Y 3=X */
-  const PAD = { 0: 'back', 1: 'ok', 2: 'explore', 3: 'bag', 4: 'wait', 5: 'shoot', 6: 'stairs', 8: 'mute', 9: 'take' };
-  let held = new Set(), stick = -1, stickAt = 0, moved = false, nextAt = 0, padOn = false, repeat = true;
-  function padDir(p) {
-    const b = i => !!p.buttons[i]?.pressed; let x = b(15) - b(14), y = b(13) - b(12);
-    if (!x && !y) { const [u = 0, v = 0] = p.axes; if (Math.hypot(u, v) > .55) return (Math.round(Math.atan2(v, u) / (Math.PI / 4)) + 10) % 8; }
-    return x || y ? E.dirTo({ x: 0, y: 0 }, { x, y }) : -1;
-  }
-  function padMove(d, one) { // 真を返したら押し続けても繰り返さない
-    if (!$('over').hidden) { step($('go'), d > 0 && d < 5 ? 1 : -1); return true; }
-    if (gate) { step($('gate'), d > 0 && d < 5 ? 1 : -1); return true; }
-    const box = $('bag').classList.contains('open') || document.activeElement?.closest?.('#bag');
-    if (box) { if (d % 4 === 0) step($('bag'), d === 0 ? -1 : 1); else if (d % 4 === 2) step($('bag'), d === 6 ? -1 : 1); return false; }
-    if (aim) { go(d); return true; }
-    if (danger() || one) { go(d); return danger(); }
-    if (!trip) pad(d); return false;
-  }
-  function padPress(n) {
-    const f = document.activeElement, on = PAD[n]; if (!on) return;
-    if (!$('over').hidden) { if (on === 'ok') (f?.closest?.('#go button') || $($('plus').hidden ? 'neww' : 'plus')).click(); return; }
-    if (gate) { if (on === 'back') leave(); else if (on === 'ok') (f?.closest?.('#gate button') || $('gStay')).click(); return; }
-    const inBag = $('bag').classList.contains('open') || f?.closest?.('#bag');
-    if (on === 'back') { if (trip) trip = null; else if (aim) unaim(); else if (inBag) openBag(false); else rest(); return; }
-    if (inBag) { if (on === 'ok') { if (f?.closest?.('#bag')) { f.click(); if (f.dataset.i && sel >= 0) $('list').querySelector('.more [data-a]')?.focus(); } else step($('bag'), 0); if ($('bag').classList.contains('open') && !document.activeElement?.closest?.('#bag')) step($('bag'), 0); } else if (on === 'bag') openBag(false); return; }
-    const p = S.p;
-    if (on === 'ok') { if (aim) return; if (!$('sBuy').hidden && !$('shop').hidden) { if (!$('sBuy').disabled) deal('buy'); else tell('切手が足りない。'); } else if (!$('sPay').hidden && !$('shop').hidden && !$('sPay').disabled) deal('pay'); else if (p.x === S.stairs.x && p.y === S.stairs.y && !danger()) stairs(); else strike(); }
-    else if (on === 'explore') explore(); else if (on === 'wait') act('wait'); else if (on === 'shoot') shoot(); else if (on === 'stairs') stairs(); else if (on === 'mute') flipMute();
-    else if (on === 'take') { if (!$('shop').hidden && !$('sTake').hidden) deal('take'); }
-    else if (on === 'bag') { trip = null; unaim(); openBag(true); $('list').querySelector('button')?.focus(); }
-  }
-  function pollPad(now) {
-    let ps = []; try { ps = [...(navigator.getGamepads?.() || [])]; } catch { return; } // 使えない環境では何もしない
-    const p = ps.find(q => q?.connected && q.buttons.length > 9); if (!p) { if (padOn) { padOn = false; held.clear(); document.body.classList.remove('padon'); } return; }
-    if (!padOn) { padOn = true; held = new Set(p.buttons.flatMap((b, i) => b.pressed ? [i] : [])); document.body.classList.add('padon'); if (playing) tell('コントローラーがつながった。'); return; }
-    p.buttons.forEach((b, i) => { if (b.pressed && !held.has(i)) { held.add(i); padPress(i); } else if (!b.pressed) held.delete(i); });
-    // 斜めは2方向の同時押しなので、向きが 45ms 続いてから動く
-    const d = padDir(p); if (d !== stick) { if (d < 0 && !moved && stick >= 0) padMove(stick, !!p.buttons[7]?.pressed); stick = d; // 45ms 未満の素早い入力も拾う
-      stickAt = now; moved = false; repeat = true; }
-    if (d < 0 || now - stickAt < 45) return;
-    if (!moved) { moved = true; repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 320; }
-    else if (repeat && now >= nextAt) { repeat = !padMove(d, !!p.buttons[7]?.pressed); nextAt = now + 110; }
-  }
   // かばんをマウスで操作した後も、左手のキーを探索や攻撃に使えるようにする(キーで開いたときだけ、かばん用のキーになる)
   addEventListener('click', e => { if (e.detail && document.activeElement?.closest?.('#bag')) document.activeElement.blur(); });
   addEventListener('keydown', e => {
@@ -372,7 +329,7 @@
     drawSprite(g, name, X(x) - T * (big ? .25 : .04), Y(y) - T * (big ? .6 : .18) - (o.wind === 1 ? T * .12 : 0) + bob, s, v.f); return [X(x), Y(y)];
   }
   function frame(now) {
-    requestAnimationFrame(frame); if (S) pollPad(now); if (!S || !vw || !playing && !dirty) return;
+    requestAnimationFrame(frame); if (!S || !vw || !playing && !dirty) return;
     const dt = Math.min(60, now - last); if (dt < 15) return; last = now;
     if (trip && playing && now - (frame.t || 0) > 45) { frame.t = now; stepTrip(); }
     const wt = trip?.rest ? '止める' : canRest() ? '休む' : '足踏み'; if ($('bWait').textContent !== wt) $('bWait').textContent = wt;

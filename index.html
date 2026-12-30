@@ -29,7 +29,7 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 #aim{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--paper);padding:6px 8px 6px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;font-weight:800;width:max-content;max-width:calc(100% - 24px)}
 #aim button{background:var(--ink);color:#fff;min-height:44px;padding:0 14px;border-radius:8px}
 #shop{position:absolute;top:12px;left:12px;max-width:calc(100% - 180px);background:var(--paper);padding:8px 12px;border-radius:10px;font-weight:800;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
-#gate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 24px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;background:var(--paper);padding:14px 16px;border-radius:12px;display:flex;flex-wrap:wrap;gap:8px;z-index:3;box-shadow:0 6px 0 rgba(11,38,40,.45)}#gate[hidden]{display:none}#gt{margin:0 0 4px;width:100%;line-height:1.6}#gt b{font-size:18px}#gate button{flex:1 1 auto;min-height:48px;padding:0 14px;border-radius:8px;background:var(--ink);color:#fff}#gate #gDeep{background:var(--red)}#gate button:focus-visible,.padon #gate button:focus{outline:3px solid #0a7f8c;outline-offset:2px}
+#gate{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 24px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;background:var(--paper);padding:14px 16px;border-radius:12px;display:flex;flex-wrap:wrap;gap:8px;z-index:3;box-shadow:0 6px 0 rgba(11,38,40,.45)}#gate[hidden]{display:none}#gt{margin:0 0 4px;width:100%;line-height:1.6}#gt b{font-size:18px}#gate button{flex:1 1 auto;min-height:48px;padding:0 14px;border-radius:8px;background:var(--ink);color:#fff}#gate #gDeep{background:var(--red)}#gate button:focus-visible{outline:3px solid #0a7f8c;outline-offset:2px}
 #shopt{width:100%}#shop button{background:var(--ink);color:#fff;min-height:44px;padding:0 14px;border-radius:8px}#shop #sBuy,#shop #sPay{background:var(--red)}#shop button:disabled{background:#9a8f7a!important;cursor:default}
 .it .debt{background:var(--red)}
 [hidden]{display:none!important}
@@ -58,9 +58,6 @@ header{position:relative;min-height:44px;background:var(--red);color:#fff;displa
 .it:hover,.it[aria-expanded=true]{background:var(--paper2)}
 .it svg{width:28px;height:28px;flex:none}.it span{flex:1}.it em{font-style:normal;font-size:13px;background:var(--ink);color:#fff;border-radius:5px;padding:0 7px}
 #list small{font-size:13px;font-weight:500;color:#5d5140;white-space:nowrap}
-#padkeys{display:none}.padon #keys{display:none}.padon #padkeys{display:block;color:#cfe5e2;font-size:14px;flex:1}
-.padon #bag button:focus,.padon #go button:focus{outline:3px solid #0a7f8c;outline-offset:2px}
-@media(max-width:899px),(max-height:500px){.padon #dirs,.padon #acts,.padon #slots{display:none!important}}
 .un{color:#7a3b12}
 .more{padding:2px 8px 12px 46px}.more p{margin:0 0 8px;font-size:15px}
 .more div{display:flex;flex-wrap:wrap;gap:6px}.more button{background:var(--ink);color:#fff;border-radius:8px;min-height:44px;padding:0 16px}.more button:first-child{background:var(--red)}
@@ -90,8 +87,7 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 .dirs #slots{order:-1}.dirs #acts{grid-template-columns:2fr 3fr}
 .flip #slots,.flip #acts{direction:rtl}.flip #slots button,.flip #acts button{direction:ltr}.flip #pad{flex-direction:row-reverse}}
 /* マウスのある画面では、ボタンにキー名を出す */
-@media(hover:hover) and (pointer:fine){body:not(.padon) [data-k]{position:relative}body:not(.padon) #acts [data-k]::after{content:attr(data-k);position:absolute;top:3px;right:6px;font-size:11px;line-height:1.2;font-weight:700;opacity:.8}body:not(.padon) #shop [data-k]::after{content:" " attr(data-k);font-size:11px;opacity:.8}}
-@media(max-width:899px),(max-height:500px){.padon #padkeys .pc{display:none}.padon #pad{padding-block:8px}}
+@media(hover:hover) and (pointer:fine){[data-k]{position:relative}#acts [data-k]::after{content:attr(data-k);position:absolute;top:3px;right:6px;font-size:11px;line-height:1.2;font-weight:700;opacity:.8}#shop [data-k]::after{content:" " attr(data-k);font-size:11px;opacity:.8}}
 /* スマホ横向き: 操作を左右に分け、盤面を縦いっぱいに使う */
 @media(max-height:500px) and (orientation:landscape){
 #app{grid-template:auto minmax(0,1fr) auto/auto minmax(0,1fr) auto}header{grid-column:1/-1;padding-block:4px}#stage{grid-area:2/2}#pad{display:contents}
@@ -99,7 +95,7 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 #slots{grid-area:2/1;grid-template-columns:100px;background:var(--rock);align-content:center;padding:8px 10px;gap:6px}#slots button{min-height:52px}#slots #bBag{min-height:44px}
 .dirs #app{grid-template-columns:auto auto minmax(0,1fr) auto}.dirs #slots{grid-area:2/2;padding-left:0}.dirs #stage{grid-area:2/3}.dirs #acts{grid-area:2/4;grid-template-columns:112px}
 
-#padkeys{grid-area:3/1/4/-1;background:var(--rock);padding:6px 16px}#bag{inset:0 0 0 auto;width:min(420px,100%);border-radius:0}
+#bag{inset:0 0 0 auto;width:min(420px,100%);border-radius:0}
 #over{grid-template:minmax(0,1fr)/minmax(0,2fr) minmax(0,3fr);overflow:hidden}#card{overflow:auto;padding:18px 20px}#card h1{font-size:30px}}
 </style></head><body>
 <div id="app">
@@ -111,7 +107,6 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <aside id="bag" aria-label="かばん"><h2><span>かばん <small id="cnt"></small></span><button id="close">閉じる</button></h2><div id="list"></div><div id="opts"><button id="oDirs"></button><button id="oFlip"></button></div><button id="reset">最初からやり直す</button></aside>
 <nav id="pad"><div id="dirs"></div>
 <div id="keys">F: 攻撃(離れた敵は矢)　D: 探索　S: 足踏み　A: 階段へ / 下りる<br>R: HP満タンまで休む　E: 矢を撃つ　Q: かばん　M: 音<br>Shift+ Q W E / A D / Z X C: 移動(S から見た8方向)<br>かばん: W S で選び F で決定、Q で閉じる　店: T 買う・払う　G 手に取る<br>矢印 / テンキーでも移動、Shift+矢印で走る</div>
-<div id="padkeys">A: 攻撃(離れた敵は矢)・決定　B: 休む・戻る　X: かばん　Y: 探索　R: 矢　ZL: 階段へ<span class="pc"><br>スティック / 十字: 走る(敵がいれば1歩)　ZR+方向: 1歩だけ　L: 足踏み<br>Aは階段では下りる、店では買う・払う<br>+: 店の商品を手に取る　-: 音の切り替え</span></div>
 <div id="slots"><button data-q="0"></button><button data-q="1"></button><button data-q="2"></button><button id="bBag" data-k="Q">かばん</button></div>
 <div id="acts"><button id="bEx" data-k="D">探索</button><button id="bHit" data-k="F">攻撃<small>長押しで矢</small></button><button id="bWait" data-k="S">足踏み</button><button id="bSt" data-k="A">階段へ</button></div></nav>
 </div>
@@ -134,7 +129,6 @@ body:not(.dirs) #dirs{display:none}#opts{display:flex;flex-wrap:wrap;gap:0 18px;
 <li>地下10階では、小包を番人が守っています。腕を振り上げたら、赤いマスの外へ離れてください。</li>
 <li>小包を拾うと、帰るか、さらに下へ進むかを選べます。地下11階から先は敵も道具も強くなり、帰れるのは地下15、20、25階と、30階を制覇したときだけです。倒れると持ち物は全部失います。</li>
 <li>同じ階に長くいると、強い見回りの魔物が追ってきます。</li>
-<li>Switchのプロコンなどのコントローラーも使えます。つないだら画面を1回クリックし、ボタンを押してください。Aで攻撃と決定、Bで休むと戻る、Xでかばん、Yで探索です。</li>
 <li>通路で戦えば囲まれません。</li>
 <li>帰り着くと、持っていた武器と盾を引き継ぐ「強くてニューゲーム」を1回選べます。</li>
 <li>倒れると持ち物もレベルも失い、地下1階からやり直しです。途中で閉じても、同じブラウザで開けば続きから始まります。</li></ul></details>
